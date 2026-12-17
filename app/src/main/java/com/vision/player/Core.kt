@@ -1,13 +1,15 @@
 package com.vision.player
 
-const val APP_VERSION = "1.2"
-
 import android.content.Context
 import android.content.SharedPreferences
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
+import java.net.InetSocketAddress
+import java.net.Socket
 import java.net.URL
 import java.net.URLEncoder
 
@@ -48,12 +50,41 @@ object Store {
     var favs: Set<String>
         get() = p.getStringSet("favs", null)?.toSet() ?: emptySet()
         set(v) { p.edit().putStringSet("favs", v).apply() }
+    // Pastas e canais ocultos (só afetam o "Assistir TV")
     var hiddenCats: Set<String>
         get() = p.getStringSet("hiddenCats", null)?.toSet() ?: emptySet()
         set(v) { p.edit().putStringSet("hiddenCats", v).apply() }
-    var hiddenChannels: Set<String>
-        get() = p.getStringSet("hiddenChannels", null)?.toSet() ?: emptySet()
-        set(v) { p.edit().putStringSet("hiddenChannels", v).apply() }
+    var hiddenChans: Set<String>
+        get() = p.getStringSet("hiddenChans", null)?.toSet() ?: emptySet()
+        set(v) { p.edit().putStringSet("hiddenChans", v).apply() }
+}
+
+object Net {
+    private fun hasTransport(c: Context): Boolean = try {
+        val cm = c.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val n = cm.activeNetwork
+        val caps = if (n == null) null else cm.getNetworkCapabilities(n)
+        caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    } catch (e: Exception) { false }
+
+    private fun reach(host: String, port: Int): Boolean = try {
+        Socket().use { it.connect(InetSocketAddress(host, port), 2500) }
+        true
+    } catch (e: Exception) { false }
+
+    /** Chamar fora da thread principal. */
+    fun online(c: Context): Boolean {
+        if (!hasTransport(c)) return false
+        if (reach("1.1.1.1", 443) || reach("8.8.8.8", 53)) return true
+        val s = Store.server
+        if (s.isNotEmpty()) {
+            try {
+                val u = URL(s)
+                return reach(u.host, if (u.port > 0) u.port else 80)
+            } catch (e: Exception) {}
+        }
+        return false
+    }
 }
 
 object Api {
@@ -103,7 +134,18 @@ object Data {
     }
     fun reset() { ok = false }
     fun inCat(id: String) = chans.filter { it.cat == id }
-    fun favs(): List<Ch> { val f = Store.favs; return chans.filter { it.id in f && it.id !in Store.hiddenChannels } }
-    fun visibleLiveCats() = cats.filter { it.id !in Store.hiddenCats }
-    fun visibleInCat(id: String) = inCat(id).filter { it.id !in Store.hiddenChannels }
+    fun favs(): List<Ch> { val f = Store.favs; return chans.filter { it.id in f } }
+
+    // "Assistir TV": já sem as pastas e canais ocultados nas configurações
+    fun liveIn(id: String): List<Ch> {
+        if (id in Store.hiddenCats) return emptyList()
+        val hc = Store.hiddenChans
+        return chans.filter { it.cat == id && it.id !in hc }
+    }
+    fun liveCats(): List<Cat> = cats.filter { liveIn(it.id).isNotEmpty() }
+    fun livePool(): List<Ch> {
+        val hcat = Store.hiddenCats
+        val hch = Store.hiddenChans
+        return chans.filter { it.cat !in hcat && it.id !in hch }
+    }
 }
