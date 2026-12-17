@@ -2,12 +2,10 @@ package com.vision.player
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.app.Dialog
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.VectorDrawable
@@ -16,11 +14,8 @@ import android.os.Looper
 import android.text.InputType
 import android.util.LruCache
 import android.view.Gravity
-import android.view.Window
-import android.view.WindowManager
 import android.widget.EditText
 import android.widget.ImageView
-import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import java.net.HttpURLConnection
@@ -36,17 +31,14 @@ fun Context.toast(t: String) { Toast.makeText(this, t, Toast.LENGTH_SHORT).show(
  * Botão. radius = arredondamento em dp. icon = drawable (opcional) que aparece à ESQUERDA do texto.
  * Ícones vetoriais são pintados com a cor do texto; imagens PNG ficam como estão.
  */
-fun Context.btn(
-    t: String, size: Float = 24f, radius: Int = 14, icon: Int = 0,
-    accent: Int = LIME, vpad: Int = 16, hpad: Int = 24, onClick: () -> Unit
-): TextView {
+fun Context.btn(t: String, size: Float = 24f, radius: Int = 14, icon: Int = 0, onClick: () -> Unit): TextView {
     val v = TextView(this)
     v.text = t
     v.textSize = size
     v.gravity = Gravity.CENTER
     v.isFocusable = true
     v.isClickable = true
-    v.setPadding(dp(hpad), dp(vpad), dp(hpad), dp(vpad))
+    v.setPadding(dp(24), dp(16), dp(24), dp(16))
     val ic: Drawable? = if (icon != 0) getDrawable(icon)?.mutate() else null
     if (ic != null) {
         val s = dp((size * 1.5f).toInt())
@@ -56,11 +48,11 @@ fun Context.btn(
     }
     fun paint(f: Boolean) {
         val g = GradientDrawable()
-        g.setColor(if (f) accent else Color.parseColor("#1A1A1A"))
+        g.setColor(if (f) LIME else Color.parseColor("#1A1A1A"))
         g.cornerRadius = dp(radius).toFloat()
-        g.setStroke(dp(2), accent)
+        g.setStroke(dp(2), LIME)
         v.background = g
-        val tc = if (f && accent == LIME) Color.BLACK else Color.WHITE
+        val tc = if (f) Color.BLACK else Color.WHITE
         v.setTextColor(tc)
         if (ic is VectorDrawable) ic.setTint(tc)
     }
@@ -81,47 +73,7 @@ fun Activity.askPin(title: String, pin: String, ok: () -> Unit) {
         .setNegativeButton("Cancelar", null).show()
 }
 
-/** Janelinha de confirmação (Sim / Não) no mesmo estilo verde e arredondado dos menus. */
-fun Activity.confirmDialog(title: String, yes: String, no: String, onYes: () -> Unit) {
-    val d = Dialog(this)
-    d.requestWindowFeature(Window.FEATURE_NO_TITLE)
-    val box = LinearLayout(this)
-    box.orientation = LinearLayout.VERTICAL
-    box.gravity = Gravity.CENTER
-    box.setPadding(dp(32), dp(28), dp(32), dp(28))
-    val bg = GradientDrawable()
-    bg.setColor(Color.parseColor("#111111"))
-    bg.cornerRadius = dp(24).toFloat()
-    bg.setStroke(dp(2), LIME)
-    box.background = bg
-    val t = TextView(this)
-    t.text = title
-    t.textSize = 26f
-    t.setTextColor(Color.WHITE)
-    t.gravity = Gravity.CENTER
-    box.addView(t, LinearLayout.LayoutParams(-1, -2))
-    val row = LinearLayout(this)
-    val bYes = btn(yes, 22f, radius = 20) { d.dismiss(); onYes() }
-    val bNo = btn(no, 22f, radius = 20) { d.dismiss() }
-    val lp1 = LinearLayout.LayoutParams(0, -2, 1f)
-    lp1.setMargins(dp(8), 0, dp(8), 0)
-    val lp2 = LinearLayout.LayoutParams(0, -2, 1f)
-    lp2.setMargins(dp(8), 0, dp(8), 0)
-    row.addView(bYes, lp1)
-    row.addView(bNo, lp2)
-    val rl = LinearLayout.LayoutParams(-1, -2)
-    rl.topMargin = dp(24)
-    box.addView(row, rl)
-    d.setContentView(box)
-    d.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-    d.show()
-    d.window?.setLayout(dp(600), WindowManager.LayoutParams.WRAP_CONTENT)
-    bNo.requestFocus()
-}
-
-fun Activity.askPin(ok: () -> Unit) {
-    askPin("Senha das configurações", Store.pin, ok)
-}
+fun Activity.askPin(ok: () -> Unit) = askPin("Senha das configurações", Store.pin, ok)
 
 /** Carregador simples de logos (cache em memória, miniaturas pequenas). */
 object Img {
@@ -151,7 +103,7 @@ object Img {
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 8000
         c.readTimeout = 8000
-        c.setRequestProperty("User-Agent", "VisionPlayer/1.0")
+        c.setRequestProperty("User-Agent", "VisionPlayer/1.2")
         val bytes = c.inputStream.use { it.readBytes() }
         val o = BitmapFactory.Options()
         o.inJustDecodeBounds = true

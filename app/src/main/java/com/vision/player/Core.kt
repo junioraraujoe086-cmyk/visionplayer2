@@ -9,8 +9,6 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
-const val APP_VERSION = "1.2"
-
 data class Cat(val id: String, val name: String)
 data class Ch(val id: String, val num: Int, val name: String, val icon: String, val cat: String)
 
@@ -40,12 +38,6 @@ object Store {
     var lockedCats: Set<String>
         get() = p.getStringSet("lockedCats", null)?.toSet() ?: emptySet()
         set(v) { p.edit().putStringSet("lockedCats", v).apply() }
-    var hiddenCats: Set<String>
-        get() = p.getStringSet("hiddenCats", null)?.toSet() ?: emptySet()
-        set(v) { p.edit().putStringSet("hiddenCats", v).apply() }
-    var hiddenChs: Set<String>
-        get() = p.getStringSet("hiddenChs", null)?.toSet() ?: emptySet()
-        set(v) { p.edit().putStringSet("hiddenChs", v).apply() }
     // Senha dos canais adultos (fixa)
     val adultPin: String get() = "0000"
     var aspect: Int
@@ -54,6 +46,12 @@ object Store {
     var favs: Set<String>
         get() = p.getStringSet("favs", null)?.toSet() ?: emptySet()
         set(v) { p.edit().putStringSet("favs", v).apply() }
+    var hiddenCats: Set<String>
+        get() = p.getStringSet("hiddenCats", null)?.toSet() ?: emptySet()
+        set(v) { p.edit().putStringSet("hiddenCats", v).apply() }
+    var hiddenChannels: Set<String>
+        get() = p.getStringSet("hiddenChannels", null)?.toSet() ?: emptySet()
+        set(v) { p.edit().putStringSet("hiddenChannels", v).apply() }
 }
 
 object Api {
@@ -67,7 +65,7 @@ object Api {
         val c = URL(u).openConnection() as HttpURLConnection
         c.connectTimeout = 10000
         c.readTimeout = 30000
-        c.setRequestProperty("User-Agent", "VisionPlayer/1.0")
+        c.setRequestProperty("User-Agent", "VisionPlayer/1.2")
         return c.inputStream.bufferedReader().use { it.readText() }
     }
     fun api(action: String = "", extra: String = ""): String {
@@ -103,12 +101,7 @@ object Data {
     }
     fun reset() { ok = false }
     fun inCat(id: String) = chans.filter { it.cat == id }
-    // Ao Vivo: sem as pastas e canais que o cliente ocultou
-    fun liveChans(): List<Ch> {
-        val hc = Store.hiddenCats
-        val hh = Store.hiddenChs
-        return chans.filter { it.cat !in hc && it.id !in hh }
-    }
-    fun liveInCat(id: String) = liveChans().filter { it.cat == id }
-    fun favs(): List<Ch> { val f = Store.favs; return chans.filter { it.id in f } }
+    fun favs(): List<Ch> { val f = Store.favs; return chans.filter { it.id in f && it.id !in Store.hiddenChannels } }
+    fun visibleLiveCats() = cats.filter { it.id !in Store.hiddenCats }
+    fun visibleInCat(id: String) = inCat(id).filter { it.id !in Store.hiddenChannels }
 }

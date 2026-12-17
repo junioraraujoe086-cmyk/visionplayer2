@@ -1,7 +1,6 @@
 package com.vision.player
 
 import android.app.Activity
-import android.content.res.ColorStateList
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
@@ -22,8 +21,9 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
-import android.widget.ProgressBar
 import android.widget.TextView
+import android.widget.ProgressBar
+import android.content.res.ColorStateList
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -37,7 +37,9 @@ class PlayerActivity : Activity() {
     private lateinit var banner: LinearLayout
     private lateinit var bIcon: ImageView
     private lateinit var bName: TextView
-    private lateinit var bEpg: TextView
+    private lateinit var bNow: TextView
+    private lateinit var bNext: TextView
+    private lateinit var loading: ProgressBar
     private lateinit var panel: LinearLayout
     private lateinit var catList: ListView
     private lateinit var chList: ListView
@@ -51,9 +53,6 @@ class PlayerActivity : Activity() {
     private var cur = 0
     private var typed = ""
     private var showLogos = true
-    private lateinit var spinner: ProgressBar
-    private lateinit var msgTv: TextView
-    private var timedOut = false
     private var curCat: Cat? = null
     private val unlocked = mutableSetOf<String>()
     private lateinit var catAd: RowAdapter
@@ -63,50 +62,25 @@ class PlayerActivity : Activity() {
     private class VH(val num: TextView, val logo: ImageView, val name: TextView)
 
     private val hide = Runnable { banner.visibility = View.GONE }
+    private val loadTimeout = Runnable {
+        loading.visibility = View.GONE
+        warn.text = "Canal Indisponível\nTroque de Canal"
+        warn.setTextColor(Color.parseColor("#FF5252"))
+        warn.visibility = View.VISIBLE
+    }
     private val go = Runnable {
         val n = typed.toIntOrNull()
         typed = ""
         numTv.visibility = View.GONE
-        val pool = if (fav) Data.favs() else Data.liveChans()
+        val pool = if (fav) Data.favs() else Data.chans.filter { it.cat !in Store.hiddenCats && it.id !in Store.hiddenChannels }
         val c = pool.firstOrNull { it.num == n }
         if (c == null) toast("Canal não encontrado") else {
             if (chLocked(c)) unlockThen(c.cat) { openChannel(c) } else openChannel(c)
         }
     }
 
-    // ---- carregando canal: círculo verde; se passar de 2 minutos, avisa ----
-    private val timeout = Runnable {
-        timedOut = true
-        spinner.visibility = View.GONE
-        msgTv.visibility = View.VISIBLE
-    }
-    private val retry = Runnable {
-        if (!timedOut) { exo.seekToDefaultPosition(); exo.prepare() }
-    }
-
-    private fun startLoading(restart: Boolean) {
-        if (restart) {
-            h.removeCallbacks(timeout); h.removeCallbacks(retry)
-            timedOut = false
-            msgTv.visibility = View.GONE
-        }
-        if (timedOut) return
-        if (restart || spinner.visibility != View.VISIBLE) {
-            spinner.visibility = View.VISIBLE
-            h.removeCallbacks(timeout)
-            h.postDelayed(timeout, 120_000L)
-        }
-    }
-
-    private fun stopLoading() {
-        h.removeCallbacks(timeout); h.removeCallbacks(retry)
-        timedOut = false
-        spinner.visibility = View.GONE
-        msgTv.visibility = View.GONE
-    }
-
     private fun openChannel(c: Ch) {
-        list = if (fav) Data.favs() else Data.liveInCat(c.cat)
+        list = if (fav) Data.favs() else Data.visibleInCat(c.cat)
         play(list.indexOf(c))
     }
 
@@ -213,16 +187,22 @@ class PlayerActivity : Activity() {
 
         exo = ExoPlayer.Builder(this).build()
         exo.addListener(object : Player.Listener {
-            override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_BUFFERING) startLoading(false)
-                else if (state == Player.STATE_READY) stopLoading()
-            }
             override fun onPlayerError(error: PlaybackException) {
-                // continua girando e tenta de novo a cada 4s, até dar o tempo limite
-                if (!timedOut) {
-                    startLoading(false)
-                    h.removeCallbacks(retry)
-                    h.postDelayed(retry, 4000)
+                loading.visibility = View.VISIBLE
+                h.removeCallbacks(loadTimeout); h.postDelayed(loadTimeout, 120_000L)
+            }
+            override fun onPlaybackStateChanged(state: Int) {
+                when (state) {
+                    Player.STATE_BUFFERING -> {
+                        warn.visibility = View.GONE
+                        loading.visibility = View.VISIBLE
+                        h.removeCallbacks(loadTimeout); h.postDelayed(loadTimeout, 120_000L)
+                    }
+                    Player.STATE_READY -> {
+                        loading.visibility = View.GONE
+                        h.removeCallbacks(loadTimeout)
+                        warn.visibility = View.GONE
+                    }
                 }
             }
         })
@@ -232,40 +212,22 @@ class PlayerActivity : Activity() {
         // 0 = ajustar, 3 = esticar, 4 = preencher (zoom)
         pv.resizeMode = when (Store.aspect) { 1 -> 3; 2 -> 4; else -> 0 }
         root.addView(pv, FrameLayout.LayoutParams(-1, -1))
-
-        spinner = ProgressBar(this)
-        spinner.isIndeterminate = true
-        spinner.indeterminateTintList = ColorStateList.valueOf(LIME)
-        spinner.visibility = View.GONE
-        root.addView(spinner, FrameLayout.LayoutParams(dp(90), dp(90), Gravity.CENTER))
-
-        msgTv = TextView(this)
-        msgTv.text = "Canal indisponível\nTroque de canal"
-        msgTv.textSize = 32f
-        msgTv.setTextColor(Color.WHITE)
-        msgTv.setTypeface(null, Typeface.BOLD)
-        msgTv.gravity = Gravity.CENTER
-        msgTv.setPadding(dp(40), dp(24), dp(40), dp(24))
-        val mbg = GradientDrawable()
-        mbg.setColor(Color.parseColor("#DD000000"))
-        mbg.cornerRadius = dp(20).toFloat()
-        mbg.setStroke(dp(2), LIME)
-        msgTv.background = mbg
-        msgTv.visibility = View.GONE
-        root.addView(msgTv, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        loading = ProgressBar(this).apply {
+            isIndeterminate = true
+            indeterminateTintList = ColorStateList.valueOf(LIME)
+            visibility = View.GONE
+        }
+        root.addView(loading, FrameLayout.LayoutParams(dp(76), dp(76), Gravity.CENTER))
 
         bIcon = ImageView(this)
         bName = TextView(this)
         bName.textSize = 38f
         bName.setTextColor(Color.WHITE)
         bName.setTypeface(null, Typeface.BOLD)
-        bEpg = TextView(this)
-        bEpg.textSize = 22f
-        bEpg.setTextColor(LIME)
-        val col = LinearLayout(this)
-        col.orientation = LinearLayout.VERTICAL
-        col.addView(bName)
-        col.addView(bEpg)
+        bNow = TextView(this); bNow.textSize = 18f; bNow.setTextColor(Color.parseColor("#FF4242"))
+        bNext = TextView(this); bNext.textSize = 17f; bNext.setTextColor(Color.WHITE)
+        val col = LinearLayout(this); col.orientation = LinearLayout.VERTICAL
+        col.addView(bName); col.addView(bNow); col.addView(bNext)
         banner = LinearLayout(this)
         banner.gravity = Gravity.CENTER_VERTICAL
         banner.setBackgroundColor(Color.parseColor("#CC000000"))
@@ -322,8 +284,7 @@ class PlayerActivity : Activity() {
     }
 
     private fun start() {
-        val liveCats = Data.liveChans().map { it.cat }.toSet()
-        cats = if (fav) listOf(Cat("fav", "Favoritos")) else Data.cats.filter { it.id in liveCats }
+        cats = if (fav) listOf(Cat("fav", "Favoritos")) else Data.visibleLiveCats().filter { c -> Data.visibleInCat(c.id).isNotEmpty() }
         refreshCats()
         catList.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(p: AdapterView<*>?, v: View?, i: Int, id: Long) {
@@ -353,24 +314,24 @@ class PlayerActivity : Activity() {
             }
             list = shown; play(i); hidePanel()
         }
-        val pool = if (fav) Data.favs() else Data.liveChans()
+        val pool = if (fav) Data.favs() else Data.chans.filter { it.cat !in Store.hiddenCats && it.id !in Store.hiddenChannels }
         if (pool.isEmpty()) {
             warn.setTextColor(Color.WHITE)
-            warn.text = if (fav) "Nenhum canal favorito escolhido." else "Nenhum canal disponível.\nVeja as pastas ocultas em Configurações."
+            warn.text = "Nenhum canal favorito escolhido."
             warn.visibility = View.VISIBLE
             return
         }
         val last = Store.str(if (fav) "lastFav" else "lastLive")
         val c = pool.firstOrNull { it.id == last && !chLocked(it) } ?: pool.firstOrNull { !chLocked(it) }
         if (c == null) { showPanel(); return }
-        list = if (fav) pool else Data.liveInCat(c.cat)
+        list = if (fav) pool else Data.visibleInCat(c.cat)
         play(list.indexOf(c))
     }
 
     private fun showCat(c: Cat) {
         curCat = c
         val locked = !fav && catLocked(c.id)
-        shown = if (locked) emptyList() else if (fav) Data.favs() else Data.liveInCat(c.id)
+        shown = if (locked) emptyList() else if (fav) Data.favs() else Data.visibleInCat(c.id)
         chAd.rows = if (locked) {
             listOf(Row("", "🔒  Pasta bloqueada\nPressione OK e digite a senha", ""))
         } else {
@@ -407,16 +368,19 @@ class PlayerActivity : Activity() {
         cur = idx
         val c = list[cur]
         Store.put(if (fav) "lastFav" else "lastLive", c.id)
+        warn.visibility = View.GONE
+        loading.visibility = View.VISIBLE
+        h.removeCallbacks(loadTimeout); h.postDelayed(loadTimeout, 120_000L)
         exo.setMediaItem(MediaItem.fromUri(Api.url(c)))
         exo.prepare()
         exo.playWhenReady = true
-        startLoading(true)
         showBanner(c)
     }
 
     private fun showBanner(c: Ch) {
         bName.text = "${c.num}  ${c.name}"
-        bEpg.text = ""
+        bNow.text = "Carregando programação..."
+        bNext.text = ""
         bIcon.setImageDrawable(null)
         banner.visibility = View.VISIBLE
         h.removeCallbacks(hide)
@@ -429,8 +393,12 @@ class PlayerActivity : Activity() {
             try {
                 val g = Api.epg(c.id)
                 if (g.isNotEmpty()) {
-                    val t = "Agora: " + g[0] + (if (g.size > 1) "\nDepois: " + g[1] else "")
-                    runOnUiThread { if (list.getOrNull(cur)?.id == c.id) bEpg.text = t }
+                    runOnUiThread {
+                        if (list.getOrNull(cur)?.id == c.id) {
+                            bNow.text = "● AGORA AO VIVO  ${g[0]}"
+                            bNext.text = if (g.size > 1) "A SEGUIR  ${g[1]}" else "A SEGUIR  Não disponível"
+                        }
+                    }
                 }
             } catch (e: Exception) {}
         }.start()
@@ -447,10 +415,7 @@ class PlayerActivity : Activity() {
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
         val k = e.keyCode
         if (k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_ESCAPE) {
-            // 1º voltar: abre a lista de canais. Voltar de novo (com a lista aberta): sai para o início.
-            if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) {
-                if (panel.visibility == View.VISIBLE || warn.visibility == View.VISIBLE || cats.isEmpty()) finish() else showPanel()
-            }
+            if (e.action == KeyEvent.ACTION_DOWN) { if (panel.visibility == View.VISIBLE) finish() else showPanel() }
             return true
         }
         if (panel.visibility == View.VISIBLE || warn.visibility == View.VISIBLE) return super.dispatchKeyEvent(e)

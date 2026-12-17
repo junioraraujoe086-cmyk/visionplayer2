@@ -7,6 +7,8 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.KeyEvent
+import android.app.AlertDialog
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -58,7 +60,7 @@ class HomeActivity : Activity() {
             l.setMargins(dp(10), dp(10), dp(10), dp(10))
             return l
         }
-        val a = btn("AO VIVO", 30f, radius = 28, icon = R.drawable.ic_tv) { go("live") }
+        val a = btn("ASSISTIR TV", 30f, radius = 28, icon = R.drawable.ic_tv) { go("live") }
         val f = btn("FAVORITOS", 30f, radius = 28, icon = R.drawable.ic_heart) { go("fav") }
         val row = LinearLayout(this)
         row.addView(a, lp())
@@ -97,10 +99,21 @@ class HomeActivity : Activity() {
         }.start()
     }
 
-    // Botão voltar na tela inicial: pergunta se quer sair
-    @Suppress("DEPRECATION")
-    override fun onBackPressed() {
-        confirmDialog("Deseja sair do aplicativo?", "Sim", "Não") { finishAffinity() }
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode == KeyEvent.KEYCODE_BACK || event.keyCode == KeyEvent.KEYCODE_ESCAPE) {
+            if (event.action == KeyEvent.ACTION_UP) {
+                val dialog = AlertDialog.Builder(this).setTitle("Deseja Sair do Aplicativo?")
+                    .setPositiveButton("Sim") { _, _ -> finishAffinity() }
+                    .setNegativeButton("Não", null).show()
+                val green = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(LIME); cornerRadius = dp(18).toFloat()
+                }
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.apply { setTextColor(Color.BLACK); background = green }
+                dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.apply { setTextColor(Color.BLACK); background = green }
+            }
+            return true
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onResume() { super.onResume(); h.removeCallbacks(tick); h.post(tick) }
