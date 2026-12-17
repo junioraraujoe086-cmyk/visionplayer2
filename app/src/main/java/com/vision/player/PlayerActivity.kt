@@ -5,6 +5,8 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -14,7 +16,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.AdapterView
-import android.widget.ArrayAdapter
+import android.widget.BaseAdapter
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -46,6 +48,14 @@ class PlayerActivity : Activity() {
     private var shown = listOf<Ch>()
     private var cur = 0
     private var typed = ""
+    private var showLogos = true
+    private var curCat: Cat? = null
+    private val unlocked = mutableSetOf<String>()
+    private lateinit var catAd: RowAdapter
+    private lateinit var chAd: RowAdapter
+
+    private class Row(val num: String, val title: String, val icon: String)
+    private class VH(val num: TextView, val logo: ImageView, val name: TextView)
 
     private val hide = Runnable { banner.visibility = View.GONE }
     private val go = Runnable {
@@ -55,28 +65,105 @@ class PlayerActivity : Activity() {
         val pool = if (fav) Data.favs() else Data.chans
         val c = pool.firstOrNull { it.num == n }
         if (c == null) toast("Canal não encontrado") else {
-            list = if (fav) pool else Data.inCat(c.cat)
-            play(list.indexOf(c))
+            if (chLocked(c)) unlockThen(c.cat) { openChannel(c) } else openChannel(c)
         }
     }
 
+    private fun openChannel(c: Ch) {
+        list = if (fav) Data.favs() else Data.inCat(c.cat)
+        play(list.indexOf(c))
+    }
+
+    // ---- bloqueio de canais adultos ----
+    private fun catLocked(id: String) = Store.lockOn && id in Store.lockedCats && id !in unlocked
+    private fun chLocked(c: Ch) = catLocked(c.cat)
+    private fun catTitle(c: Cat) = (if (catLocked(c.id)) "🔒  " else "") + c.name
+
+    private fun unlockThen(catId: String, then: () -> Unit) {
+        askPin("Canais adultos", Store.adultPin) {
+            unlocked.add(catId)
+            refreshCats()
+            then()
+        }
+    }
+
+    private fun refreshCats() {
+        catAd.rows = cats.map { Row("", catTitle(it), "") }
+        catAd.notifyDataSetChanged()
+    }
+
+    // ---- lista com cantos arredondados e um único destaque verde (só na lista com foco) ----
     private fun lv(): ListView {
         val l = ListView(this)
-        l.divider = null
-        l.selector = ColorDrawable(Color.parseColor("#559BFF00"))
+        l.divider = ColorDrawable(Color.TRANSPARENT)
+        l.dividerHeight = dp(8)
+        l.setPadding(dp(10), dp(8), dp(10), dp(8))
+        l.clipToPadding = false
+        l.setDrawSelectorOnTop(true)
+        val green = GradientDrawable()
+        green.setColor(Color.parseColor("#889BFF00"))
+        green.cornerRadius = dp(12).toFloat()
+        val sel = StateListDrawable()
+        sel.addState(intArrayOf(android.R.attr.state_focused), green)
+        sel.addState(intArrayOf(), ColorDrawable(Color.TRANSPARENT))
+        l.selector = sel
         return l
     }
 
-    private fun ad(items: List<String>): ArrayAdapter<String> {
-        val act = this
-        return object : ArrayAdapter<String>(act, android.R.layout.simple_list_item_1, items) {
-            override fun getView(p: Int, v: View?, g: ViewGroup): View {
-                val t = super.getView(p, v, g) as TextView
-                t.setTextColor(Color.WHITE)
-                t.textSize = 22f
-                t.setPadding(act.dp(16), act.dp(14), act.dp(16), act.dp(14))
-                return t
+    private inner class RowAdapter(val logos: Boolean, val withNum: Boolean) : BaseAdapter() {
+        var rows: List<Row> = emptyList()
+        var mark = -1
+        private val act = this@PlayerActivity
+        override fun getCount() = rows.size
+        override fun getItem(p: Int): Any = rows[p]
+        override fun getItemId(p: Int) = p.toLong()
+        override fun getView(p: Int, v: View?, g: ViewGroup): View {
+            val view: View
+            val vh: VH
+            if (v == null) {
+                val row = LinearLayout(act)
+                row.orientation = LinearLayout.HORIZONTAL
+                row.gravity = Gravity.CENTER_VERTICAL
+                row.setPadding(act.dp(14), act.dp(8), act.dp(14), act.dp(8))
+                val num = TextView(act)
+                num.textSize = 20f
+                num.setTextColor(Color.parseColor("#CCCCCC"))
+                row.addView(num, LinearLayout.LayoutParams(act.dp(62), -2))
+                val logo = ImageView(act)
+                logo.scaleType = ImageView.ScaleType.FIT_CENTER
+                val ll = LinearLayout.LayoutParams(act.dp(44), act.dp(44))
+                ll.rightMargin = act.dp(12)
+                row.addView(logo, ll)
+                val name = TextView(act)
+                name.textSize = 22f
+                name.setTextColor(Color.WHITE)
+                name.maxLines = 2
+                name.ellipsize = android.text.TextUtils.TruncateAt.END
+                row.addView(name, LinearLayout.LayoutParams(0, -2, 1f))
+                vh = VH(num, logo, name)
+                row.tag = vh
+                view = row
+            } else {
+                view = v
+                vh = v.tag as VH
             }
+            val r = rows[p]
+            vh.num.visibility = if (withNum && r.num.isNotEmpty()) View.VISIBLE else View.GONE
+            vh.num.text = r.num
+            vh.name.text = r.title
+            if (logos && withNum && r.num.isNotEmpty()) {
+                vh.logo.visibility = View.VISIBLE
+                Img.load(r.icon, vh.logo)
+            } else {
+                vh.logo.tag = null
+                vh.logo.setImageDrawable(null)
+                vh.logo.visibility = View.GONE
+            }
+            val bg = GradientDrawable()
+            bg.cornerRadius = act.dp(12).toFloat()
+            bg.setColor(Color.parseColor(if (p == mark) "#44FFFFFF" else "#1AFFFFFF"))
+            view.background = bg
+            return view
         }
     }
 
@@ -122,14 +209,19 @@ class PlayerActivity : Activity() {
         banner.addView(col)
         root.addView(banner, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
 
+        showLogos = Store.showLogos
+        catAd = RowAdapter(false, false)
+        chAd = RowAdapter(showLogos, true)
         catList = lv()
         chList = lv()
+        catList.adapter = catAd
+        chList.adapter = chAd
         panel = LinearLayout(this)
         panel.setBackgroundColor(Color.parseColor("#EE000000"))
         panel.visibility = View.GONE
-        panel.addView(catList, LinearLayout.LayoutParams(dp(300), -1))
-        panel.addView(chList, LinearLayout.LayoutParams(dp(520), -1))
-        root.addView(panel, FrameLayout.LayoutParams(dp(820), -1, Gravity.START))
+        panel.addView(catList, LinearLayout.LayoutParams(dp(290), -1))
+        panel.addView(chList, LinearLayout.LayoutParams(dp(560), -1))
+        root.addView(panel, FrameLayout.LayoutParams(dp(850), -1, Gravity.START))
 
         warn = TextView(this)
         warn.textSize = 34f
@@ -163,12 +255,35 @@ class PlayerActivity : Activity() {
 
     private fun start() {
         cats = if (fav) listOf(Cat("fav", "Favoritos")) else Data.cats.filter { c -> Data.chans.any { it.cat == c.id } }
-        catList.adapter = ad(cats.map { it.name })
+        refreshCats()
         catList.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(p: AdapterView<*>?, v: View?, i: Int, id: Long) { showCat(cats[i]) }
+            override fun onItemSelected(p: AdapterView<*>?, v: View?, i: Int, id: Long) {
+                val c = cats.getOrNull(i) ?: return
+                if (catAd.mark != i) { catAd.mark = i; catAd.notifyDataSetChanged() }
+                showCat(c)
+            }
             override fun onNothingSelected(p: AdapterView<*>?) {}
         }
-        chList.setOnItemClickListener { _, _, i, _ -> list = shown; play(i); hidePanel() }
+        catList.setOnItemClickListener { _, _, i, _ ->
+            val c = cats.getOrNull(i) ?: return@setOnItemClickListener
+            if (!fav && catLocked(c.id)) unlockThen(c.id) { showCat(c); chList.requestFocus() } else chList.requestFocus()
+        }
+        chList.setOnItemClickListener { _, _, i, _ ->
+            val cc = curCat
+            if (cc != null && !fav && catLocked(cc.id)) {
+                unlockThen(cc.id) { showCat(cc); chList.requestFocus() }
+                return@setOnItemClickListener
+            }
+            val ch = shown.getOrNull(i) ?: return@setOnItemClickListener
+            if (chLocked(ch)) {
+                unlockThen(ch.cat) {
+                    curCat?.let { showCat(it) }
+                    list = shown; play(i); hidePanel()
+                }
+                return@setOnItemClickListener
+            }
+            list = shown; play(i); hidePanel()
+        }
         val pool = if (fav) Data.favs() else Data.chans
         if (pool.isEmpty()) {
             warn.setTextColor(Color.WHITE)
@@ -177,14 +292,22 @@ class PlayerActivity : Activity() {
             return
         }
         val last = Store.str(if (fav) "lastFav" else "lastLive")
-        val c = pool.firstOrNull { it.id == last } ?: pool[0]
+        val c = pool.firstOrNull { it.id == last && !chLocked(it) } ?: pool.firstOrNull { !chLocked(it) }
+        if (c == null) { showPanel(); return }
         list = if (fav) pool else Data.inCat(c.cat)
         play(list.indexOf(c))
     }
 
     private fun showCat(c: Cat) {
-        shown = if (fav) Data.favs() else Data.inCat(c.id)
-        chList.adapter = ad(shown.map { "${it.num}   ${it.name}" })
+        curCat = c
+        val locked = !fav && catLocked(c.id)
+        shown = if (locked) emptyList() else if (fav) Data.favs() else Data.inCat(c.id)
+        chAd.rows = if (locked) {
+            listOf(Row("", "🔒  Pasta bloqueada\nPressione OK e digite a senha", ""))
+        } else {
+            shown.map { if (chLocked(it)) Row(it.num.toString(), "🔒  Bloqueado", "") else Row(it.num.toString(), it.name, it.icon) }
+        }
+        chAd.notifyDataSetChanged()
         val id = list.getOrNull(cur)?.id
         chList.setSelection(shown.indexOfFirst { it.id == id }.coerceAtLeast(0))
     }
@@ -196,6 +319,8 @@ class PlayerActivity : Activity() {
         panel.visibility = View.VISIBLE
         val c = list.getOrNull(cur)
         val ci = if (fav) 0 else cats.indexOfFirst { it.id == c?.cat }.coerceAtLeast(0)
+        catAd.mark = ci
+        catAd.notifyDataSetChanged()
         catList.setSelection(ci)
         showCat(cats[ci])
         chList.requestFocus()
@@ -203,9 +328,14 @@ class PlayerActivity : Activity() {
 
     private fun hidePanel() { panel.visibility = View.GONE }
 
-    private fun play(i: Int) {
+    private fun play(i: Int, dir: Int = 1) {
         if (list.isEmpty()) return
-        cur = (i + list.size) % list.size
+        var idx = i.mod(list.size)
+        var tries = 0
+        // pula canais de pastas bloqueadas
+        while (chLocked(list[idx]) && tries < list.size) { idx = (idx + dir).mod(list.size); tries++ }
+        if (chLocked(list[idx])) return
+        cur = idx
         val c = list[cur]
         Store.put(if (fav) "lastFav" else "lastLive", c.id)
         exo.setMediaItem(MediaItem.fromUri(Api.url(c)))
@@ -253,8 +383,8 @@ class PlayerActivity : Activity() {
         if (panel.visibility == View.VISIBLE || warn.visibility == View.VISIBLE) return super.dispatchKeyEvent(e)
         if (e.action != KeyEvent.ACTION_DOWN) return true
         when (k) {
-            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_CHANNEL_UP -> play(cur + 1)
-            KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN -> play(cur - 1)
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_CHANNEL_UP -> play(cur + 1, 1)
+            KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN -> play(cur - 1, -1)
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> showPanel()
             KeyEvent.KEYCODE_DPAD_RIGHT -> list.getOrNull(cur)?.let { showBanner(it) }
             in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> digit(k - KeyEvent.KEYCODE_0)

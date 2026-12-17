@@ -15,6 +15,51 @@ import java.text.SimpleDateFormat
 import java.util.Date
 
 class SettingsActivity : Activity() {
+    private lateinit var logoBtn: TextView
+    private lateinit var lockBtn: TextView
+
+    private fun logoLabel() = "Logos dos canais: " + if (Store.showLogos) "Ligado" else "Desligado"
+    private fun lockLabel() = "Bloquear canais adultos: " + if (Store.lockOn) "Ligado 🔒" else "Desligado"
+
+    private fun toggleLock() {
+        if (Store.lockOn) {
+            Store.lockOn = false
+            lockBtn.text = lockLabel()
+            toast("Bloqueio desligado")
+        } else {
+            Store.lockOn = true
+            lockBtn.text = lockLabel()
+            if (Store.lockedCats.isEmpty()) pickLocked(true) else toast("Bloqueio ligado")
+        }
+    }
+
+    private fun looksAdult(n: String): Boolean {
+        val x = n.lowercase()
+        return listOf("adult", "xxx", "18+", "+18", "porn", "sexo", "sex", "erotic", "erótic", "erotic").any { x.contains(it) }
+    }
+
+    // Escolher quais pastas (categorias) ficam com cadeado. Senha dos canais adultos: 0000
+    private fun pickLocked(auto: Boolean) {
+        Thread {
+            try { Data.ensure() } catch (e: Exception) { runOnUiThread { toast("Lista indisponível") }; return@Thread }
+            runOnUiThread {
+                val cats = Data.cats
+                val saved = Store.lockedCats
+                val checked = BooleanArray(cats.size) {
+                    if (saved.isEmpty() && auto) looksAdult(cats[it].name) else cats[it].id in saved
+                }
+                AlertDialog.Builder(this).setTitle("Pastas bloqueadas (senha 0000)")
+                    .setMultiChoiceItems(cats.map { it.name }.toTypedArray(), checked) { _, i, v -> checked[i] = v }
+                    .setPositiveButton("Salvar") { _, _ ->
+                        val ids = cats.filterIndexed { i, _ -> checked[i] }.map { it.id }.toSet()
+                        Store.lockedCats = ids
+                        toast(if (ids.isEmpty()) "Nenhuma pasta bloqueada" else "${ids.size} pasta(s) bloqueada(s)")
+                    }
+                    .setNegativeButton("Cancelar", null).show()
+            }
+        }.start()
+    }
+
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         Store.init(this)
@@ -28,13 +73,21 @@ class SettingsActivity : Activity() {
         title.setTextColor(LIME)
         title.gravity = Gravity.CENTER
         col.addView(title)
-        fun add(t: String, f: () -> Unit) {
+        fun add(t: String, f: () -> Unit): TextView {
             val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             lp.topMargin = dp(10)
-            col.addView(btn(t, 22f, f), lp)
+            val v = btn(t, 22f, onClick = f)
+            col.addView(v, lp)
+            return v
         }
         add("Escolher canais favoritos") { favs() }
         add("Informações da conta") { info() }
+        logoBtn = add(logoLabel()) {
+            Store.showLogos = !Store.showLogos
+            logoBtn.text = logoLabel()
+        }
+        lockBtn = add(lockLabel()) { toggleLock() }
+        add("Escolher pastas bloqueadas") { pickLocked(false) }
         add("Proporção de tela") { aspect() }
         add("Trocar senha") { pass() }
         add("Atualizar lista") { refresh() }
@@ -120,7 +173,7 @@ class SettingsActivity : Activity() {
         AlertDialog.Builder(this).setTitle("Sair da conta?")
             .setPositiveButton("Sair") { _, _ ->
                 Store.server = ""; Store.user = ""; Store.pass = ""
-                Store.favs = emptySet(); Store.put("lastLive", ""); Store.put("lastFav", "")
+                Store.favs = emptySet(); Store.lockedCats = emptySet(); Store.put("lastLive", ""); Store.put("lastFav", "")
                 Data.reset()
                 startActivity(Intent(this, LoginActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NEW_TASK))
             }

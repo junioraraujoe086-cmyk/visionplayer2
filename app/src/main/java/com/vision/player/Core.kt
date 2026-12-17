@@ -29,6 +29,17 @@ object Store {
     var pin: String
         get() = str("pin", "8989")
         set(v) { put("pin", v) }
+    var showLogos: Boolean
+        get() = p.getBoolean("logos", true)
+        set(v) { p.edit().putBoolean("logos", v).apply() }
+    var lockOn: Boolean
+        get() = p.getBoolean("lockOn", false)
+        set(v) { p.edit().putBoolean("lockOn", v).apply() }
+    var lockedCats: Set<String>
+        get() = p.getStringSet("lockedCats", null)?.toSet() ?: emptySet()
+        set(v) { p.edit().putStringSet("lockedCats", v).apply() }
+    // Senha dos canais adultos (fixa)
+    val adultPin: String get() = "0000"
     var aspect: Int
         get() = p.getInt("aspect", 0)
         set(v) { p.edit().putInt("aspect", v).apply() }
