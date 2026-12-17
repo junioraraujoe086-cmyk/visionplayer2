@@ -4,9 +4,11 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Typeface
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
+import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -17,9 +19,10 @@ import java.util.Date
 class SettingsActivity : Activity() {
     private lateinit var logoBtn: TextView
     private lateinit var lockBtn: TextView
+    private val RED = Color.parseColor("#FF3B30")
 
-    private fun logoLabel() = "Logos dos canais: " + if (Store.showLogos) "Ligado" else "Desligado"
-    private fun lockLabel() = "Bloquear canais adultos: " + if (Store.lockOn) "Ligado 🔒" else "Desligado"
+    private fun logoLabel() = "Logo dos Canais: " + if (Store.showLogos) "Ligado" else "Desligado"
+    private fun lockLabel() = "Bloquear Canais Adultos: " + if (Store.lockOn) "Ligado" else "Desligado"
 
     private fun toggleLock() {
         if (Store.lockOn) {
@@ -35,7 +38,7 @@ class SettingsActivity : Activity() {
 
     private fun looksAdult(n: String): Boolean {
         val x = n.lowercase()
-        return listOf("adult", "xxx", "18+", "+18", "porn", "sexo", "sex", "erotic", "erótic", "erotic").any { x.contains(it) }
+        return listOf("adult", "xxx", "18+", "+18", "porn", "sexo", "sex", "erotic", "erótic").any { x.contains(it) }
     }
 
     // Escolher quais pastas (categorias) ficam com cadeado. Senha dos canais adultos: 0000
@@ -48,7 +51,7 @@ class SettingsActivity : Activity() {
                 val checked = BooleanArray(cats.size) {
                     if (saved.isEmpty() && auto) looksAdult(cats[it].name) else cats[it].id in saved
                 }
-                AlertDialog.Builder(this).setTitle("Pastas bloqueadas (senha 0000)")
+                AlertDialog.Builder(this).setTitle("Bloquear pastas (senha 0000)")
                     .setMultiChoiceItems(cats.map { it.name }.toTypedArray(), checked) { _, i, v -> checked[i] = v }
                     .setPositiveButton("Salvar") { _, _ ->
                         val ids = cats.filterIndexed { i, _ -> checked[i] }.map { it.id }.toSet()
@@ -60,48 +63,143 @@ class SettingsActivity : Activity() {
         }.start()
     }
 
+    // Ocultar pastas do Ao Vivo
+    private fun pickHidden() {
+        Thread {
+            try { Data.ensure() } catch (e: Exception) { runOnUiThread { toast("Lista indisponível") }; return@Thread }
+            runOnUiThread {
+                val cats = Data.cats
+                val saved = Store.hiddenCats
+                val checked = BooleanArray(cats.size) { cats[it].id in saved }
+                val dlg = AlertDialog.Builder(this).setTitle("Ocultar pastas (marque as que quer esconder)")
+                    .setMultiChoiceItems(cats.map { it.name }.toTypedArray(), checked) { _, i, v -> checked[i] = v }
+                    .setPositiveButton("Salvar") { _, _ ->
+                        val ids = cats.filterIndexed { i, _ -> checked[i] }.map { it.id }.toSet()
+                        Store.hiddenCats = ids
+                        toast(if (ids.isEmpty()) "Nenhuma pasta oculta" else "${ids.size} pasta(s) oculta(s)")
+                    }
+                    .setNeutralButton("Marcar todas", null)
+                    .setNegativeButton("Cancelar", null).create()
+                dlg.show()
+                dlg.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                    for (i in cats.indices) { checked[i] = true; dlg.listView.setItemChecked(i, true) }
+                }
+            }
+        }.start()
+    }
+
+    // Ocultar canais de uma pasta
+    private fun hideChannels() {
+        Thread {
+            try { Data.ensure() } catch (e: Exception) { runOnUiThread { toast("Lista indisponível") }; return@Thread }
+            runOnUiThread {
+                val names = Data.cats.map { it.name }.toTypedArray()
+                AlertDialog.Builder(this).setTitle("Pasta").setItems(names) { _, i -> pickHiddenChannels(Data.cats[i]) }.show()
+            }
+        }.start()
+    }
+
+    private fun pickHiddenChannels(c: Cat) {
+        val list = Data.inCat(c.id)
+        val hid = Store.hiddenChs
+        val checked = BooleanArray(list.size) { list[it].id in hid }
+        AlertDialog.Builder(this).setTitle("Ocultar canais: ${c.name}")
+            .setMultiChoiceItems(list.map { it.name }.toTypedArray(), checked) { _, i, v -> checked[i] = v }
+            .setPositiveButton("Salvar") { _, _ ->
+                val n = Store.hiddenChs.toMutableSet()
+                list.forEachIndexed { i, ch -> if (checked[i]) n.add(ch.id) else n.remove(ch.id) }
+                Store.hiddenChs = n
+                toast("Canais ocultos salvos")
+            }
+            .setNegativeButton("Cancelar", null).show()
+    }
+
+    private fun mk(t: String, red: Boolean = false, f: () -> Unit): TextView =
+        btn(t, 17f, radius = 12, accent = if (red) RED else LIME, vpad = 10, hpad = 12, onClick = f)
+
+    // Coloca os botões em 2 colunas
+    private fun grid(col: LinearLayout, items: List<TextView>) {
+        var i = 0
+        while (i < items.size) {
+            val r = LinearLayout(this)
+            r.baselineAligned = false
+            val l1 = LinearLayout.LayoutParams(0, -1, 1f)
+            l1.setMargins(dp(5), dp(4), dp(5), dp(4))
+            r.addView(items[i], l1)
+            val l2 = LinearLayout.LayoutParams(0, if (i + 1 < items.size) -1 else 0, 1f)
+            l2.setMargins(dp(5), dp(4), dp(5), dp(4))
+            if (i + 1 < items.size) r.addView(items[i + 1], l2) else r.addView(View(this), l2)
+            col.addView(r, LinearLayout.LayoutParams(-1, -2))
+            i += 2
+        }
+    }
+
+    private fun header(col: LinearLayout, t: String) {
+        val h = TextView(this)
+        h.text = t
+        h.textSize = 19f
+        h.setTypeface(null, Typeface.BOLD)
+        h.setTextColor(LIME)
+        h.setPadding(dp(6), dp(12), 0, dp(2))
+        col.addView(h)
+    }
+
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         Store.init(this)
         val col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
-        col.gravity = Gravity.CENTER_HORIZONTAL
-        col.setPadding(dp(120), dp(20), dp(120), dp(20))
+        col.setPadding(dp(70), dp(14), dp(70), dp(14))
         val title = TextView(this)
         title.text = "Configurações"
-        title.textSize = 30f
-        title.setTextColor(LIME)
+        title.textSize = 28f
+        title.setTextColor(Color.WHITE)
+        title.setTypeface(null, Typeface.BOLD)
         title.gravity = Gravity.CENTER
         col.addView(title)
-        fun add(t: String, f: () -> Unit): TextView {
-            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-            lp.topMargin = dp(10)
-            val v = btn(t, 22f, onClick = f)
-            col.addView(v, lp)
-            return v
-        }
-        add("Escolher canais favoritos") { favs() }
-        add("Informações da conta") { info() }
-        logoBtn = add(logoLabel()) {
+
+        val favBtn = mk("Escolher Canais Favoritos") { favs() }
+        header(col, "Canais Favoritos")
+        grid(col, listOf(favBtn))
+
+        header(col, "Conta")
+        grid(col, listOf(
+            mk("Informações da Conta") { info() },
+            mk("Atualizar Lista") { refresh() },
+            mk("Sair da Conta", red = true) { logout() }
+        ))
+
+        logoBtn = mk(logoLabel()) {
             Store.showLogos = !Store.showLogos
             logoBtn.text = logoLabel()
         }
-        lockBtn = add(lockLabel()) { toggleLock() }
-        add("Escolher pastas bloqueadas") { pickLocked(false) }
-        add("Proporção de tela") { aspect() }
-        add("Trocar senha") { pass() }
-        add("Atualizar lista") { refresh() }
-        add("Sair da conta") { logout() }
+        lockBtn = mk(lockLabel()) { toggleLock() }
+        header(col, "Canais")
+        grid(col, listOf(
+            logoBtn,
+            lockBtn,
+            mk("Ocultar Pastas") { pickHidden() },
+            mk("Bloquear Pastas") { pickLocked(false) },
+            mk("Ocultar Canais") { hideChannels() }
+        ))
+
+        header(col, "Aplicativo")
+        grid(col, listOf(
+            mk("Proporção de Tela") { aspect() },
+            mk("Trocar Senha") { pass() }
+        ))
+
         val v = TextView(this)
-        v.text = "Vision Player versão 1.0"
+        v.text = "Vision Player versão $APP_VERSION"
         v.setTextColor(Color.GRAY)
         v.gravity = Gravity.CENTER
-        v.setPadding(0, dp(16), 0, 0)
+        v.setPadding(0, dp(14), 0, 0)
         col.addView(v)
         val sc = ScrollView(this)
         sc.setBackgroundColor(Color.BLACK)
         sc.addView(col)
         setContentView(sc)
+        favBtn.requestFocus()
     }
 
     private fun favs() {
@@ -173,7 +271,7 @@ class SettingsActivity : Activity() {
         AlertDialog.Builder(this).setTitle("Sair da conta?")
             .setPositiveButton("Sair") { _, _ ->
                 Store.server = ""; Store.user = ""; Store.pass = ""
-                Store.favs = emptySet(); Store.lockedCats = emptySet(); Store.put("lastLive", ""); Store.put("lastFav", "")
+                Store.favs = emptySet(); Store.lockedCats = emptySet(); Store.hiddenCats = emptySet(); Store.hiddenChs = emptySet(); Store.put("lastLive", ""); Store.put("lastFav", "")
                 Data.reset()
                 startActivity(Intent(this, LoginActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NEW_TASK))
             }

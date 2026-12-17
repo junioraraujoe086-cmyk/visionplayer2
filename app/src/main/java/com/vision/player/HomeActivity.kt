@@ -97,6 +97,12 @@ class HomeActivity : Activity() {
         }.start()
     }
 
+    // Botão voltar na tela inicial: pergunta se quer sair
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        confirmDialog("Deseja sair do aplicativo?", "Sim", "Não") { finishAffinity() }
+    }
+
     override fun onResume() { super.onResume(); h.removeCallbacks(tick); h.post(tick) }
     override fun onPause() { super.onPause(); h.removeCallbacks(tick) }
 }
