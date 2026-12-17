@@ -119,7 +119,9 @@ fun Activity.confirmDialog(title: String, yes: String, no: String, onYes: () -> 
     bNo.requestFocus()
 }
 
-fun Activity.askPin(ok: () -> Unit) = askPin("Senha das configurações", Store.pin, ok)
+fun Activity.askPin(ok: () -> Unit) {
+    askPin("Senha das configurações", Store.pin, ok)
+}
 
 /** Carregador simples de logos (cache em memória, miniaturas pequenas). */
 object Img {
