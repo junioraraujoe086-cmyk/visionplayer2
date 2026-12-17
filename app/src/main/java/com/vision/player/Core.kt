@@ -1,5 +1,7 @@
 package com.vision.player
 
+const val APP_VERSION = "1.2"
+
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Base64

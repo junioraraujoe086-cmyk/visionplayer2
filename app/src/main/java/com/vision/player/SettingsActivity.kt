@@ -132,7 +132,7 @@ class SettingsActivity : Activity() {
             col.addView(row, LinearLayout.LayoutParams(-1, -2))
         }
         section("Canais Favoritos")
-        val favButton = add("Escolher Canais Favoritos") { favs() }
+        val favButton = add("Escolher Canais Favoritos", { favs() })
         val favLp = LinearLayout.LayoutParams(-1, dp(58)); favLp.setMargins(dp(5), dp(4), dp(5), dp(4))
         col.addView(favButton, favLp)
         section("Conta")
@@ -143,11 +143,11 @@ class SettingsActivity : Activity() {
         section("Canais")
         val row1 = LinearLayout(this); row1.orientation = LinearLayout.HORIZONTAL
         val lp1 = LinearLayout.LayoutParams(0, dp(58), 1f); lp1.setMargins(dp(5), dp(4), dp(5), dp(4))
-        logoBtn = add(logoLabel()) { Store.showLogos = !Store.showLogos; logoBtn.text = logoLabel() }
-        lockBtn = add(lockLabel()) { toggleLock() }
+        logoBtn = add(logoLabel(), { Store.showLogos = !Store.showLogos; logoBtn.text = logoLabel() })
+        lockBtn = add(lockLabel(), { toggleLock() })
         row1.addView(logoBtn, lp1); row1.addView(lockBtn, lp1); col.addView(row1)
         pair("Ocultar Pastas" to { pickHiddenCats() }, "Bloquear Pastas" to { pickLocked(false) })
-        val hideChannels = add("Ocultar Canais") { pickHiddenChannels() }
+        val hideChannels = add("Ocultar Canais", { pickHiddenChannels() })
         val hideLp = LinearLayout.LayoutParams(-1, dp(58)); hideLp.setMargins(dp(5), dp(4), dp(5), dp(4))
         col.addView(hideChannels, hideLp)
         section("Aplicativo")
