@@ -35,16 +35,24 @@ class SettingsActivity : Activity() {
         }
     }
 
-    private fun looksAdult(n: String): Boolean {
-        val x = n.lowercase()
-        return listOf("adult", "xxx", "18+", "+18", "porn", "sexo", "sex", "erotic", "erótic", "erotic").any { x.contains(it) }
+    private fun looksAdult(n: String) = isAdultName(n)
+
+    // Carrega a lista (com a bolinha verde girando) e só então executa
+    private fun withData(then: () -> Unit) {
+        spin(true)
+        Thread {
+            try {
+                Data.ensure()
+                runOnUiThread { spin(false); then() }
+            } catch (e: Exception) {
+                runOnUiThread { spin(false); toast("Lista indisponível") }
+            }
+        }.start()
     }
 
     // Escolher quais pastas (categorias) ficam com cadeado. Senha dos canais adultos: 0000
     private fun pickLocked(auto: Boolean) {
-        Thread {
-            try { Data.ensure() } catch (e: Exception) { runOnUiThread { toast("Lista indisponível") }; return@Thread }
-            runOnUiThread {
+        withData {
                 val cats = Data.cats
                 val saved = Store.lockedCats
                 val checked = BooleanArray(cats.size) {
@@ -58,8 +66,7 @@ class SettingsActivity : Activity() {
                         toast(if (ids.isEmpty()) "Nenhuma pasta bloqueada" else "${ids.size} pasta(s) bloqueada(s)")
                     }
                     .setNegativeButton("Cancelar", null).show()
-            }
-        }.start()
+        }
     }
 
     override fun onCreate(b: Bundle?) {
@@ -141,9 +148,7 @@ class SettingsActivity : Activity() {
 
     // Ocultar pastas inteiras do "Assistir TV"
     private fun hideCats() {
-        Thread {
-            try { Data.ensure() } catch (e: Exception) { runOnUiThread { toast("Lista indisponível") }; return@Thread }
-            runOnUiThread {
+        withData {
                 val cats = Data.cats
                 val saved = Store.hiddenCats
                 val checked = BooleanArray(cats.size) { cats[it].id in saved }
@@ -155,19 +160,15 @@ class SettingsActivity : Activity() {
                         toast(if (ids.isEmpty()) "Nenhuma pasta oculta" else "${ids.size} pasta(s) oculta(s)")
                     }
                     .setNegativeButton("Cancelar", null).show()
-            }
-        }.start()
+        }
     }
 
     // Ocultar canais específicos dentro de uma pasta
     private fun hideChans() {
-        Thread {
-            try { Data.ensure() } catch (e: Exception) { runOnUiThread { toast("Lista indisponível") }; return@Thread }
-            runOnUiThread {
+        withData {
                 val names = Data.cats.map { it.name }.toTypedArray()
                 AlertDialog.Builder(this).setTitle("Pasta").setItems(names) { _, i -> pickHidden(Data.cats[i]) }.show()
-            }
-        }.start()
+        }
     }
 
     private fun pickHidden(c: Cat) {
@@ -186,13 +187,10 @@ class SettingsActivity : Activity() {
     }
 
     private fun favs() {
-        Thread {
-            try { Data.ensure() } catch (e: Exception) { runOnUiThread { toast("Lista indisponível") }; return@Thread }
-            runOnUiThread {
+        withData {
                 val names = Data.cats.map { it.name }.toTypedArray()
                 AlertDialog.Builder(this).setTitle("Categoria").setItems(names) { _, i -> pick(Data.cats[i]) }.show()
-            }
-        }.start()
+        }
     }
 
     private fun pick(c: Cat) {
@@ -211,15 +209,16 @@ class SettingsActivity : Activity() {
     }
 
     private fun info() {
+        spin(true)
         Thread {
             try {
                 val u = Api.auth()
                 val exp = u.optString("exp_date")
                 val d = if (exp.isEmpty() || exp == "null") "Ilimitada" else SimpleDateFormat("dd/MM/yyyy").format(Date(exp.toLong() * 1000))
                 val t = "Validade: $d\nConexões ativas: ${u.optString("active_cons")}\nConexões máximas: ${u.optString("max_connections")}\nUsuário: ${Store.user}"
-                runOnUiThread { AlertDialog.Builder(this).setTitle("Conta").setMessage(t).setPositiveButton("OK", null).show() }
+                runOnUiThread { spin(false); AlertDialog.Builder(this).setTitle("Conta").setMessage(t).setPositiveButton("OK", null).show() }
             } catch (e: Exception) {
-                runOnUiThread { toast("Lista indisponível") }
+                runOnUiThread { spin(false); toast("Lista indisponível") }
             }
         }.start()
     }
@@ -231,22 +230,17 @@ class SettingsActivity : Activity() {
     }
 
     private fun pass() {
-        val e = EditText(this)
-        e.inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-        e.hint = "Nova senha (mínimo 4 números)"
-        AlertDialog.Builder(this).setTitle("Trocar senha").setView(e)
-            .setPositiveButton("Salvar") { _, _ ->
-                val s = e.text.toString()
-                if (s.length >= 4) { Store.pin = s; toast("Senha alterada") } else toast("Senha muito curta")
-            }
-            .setNegativeButton("Cancelar", null).show()
+        numPad("Nova senha (4 a 8 números)", 0, 8) { x ->
+            if (x.length >= 4) { Store.pin = x; toast("Senha alterada"); true } else { toast("Senha muito curta"); false }
+        }
     }
 
     private fun refresh() {
         Data.reset()
-        toast("Atualizando...")
+        spin(true)
         Thread {
-            try { Data.ensure(); runOnUiThread { toast("Lista atualizada") } } catch (e: Exception) { runOnUiThread { toast("Lista indisponível") } }
+            try { Data.ensure(); runOnUiThread { spin(false); toast("Lista atualizada") } }
+            catch (e: Exception) { runOnUiThread { spin(false); toast("Lista indisponível") } }
         }.start()
     }
 
@@ -256,7 +250,7 @@ class SettingsActivity : Activity() {
                 Store.server = ""; Store.user = ""; Store.pass = ""
                 Store.favs = emptySet(); Store.lockedCats = emptySet()
                 Store.hiddenCats = emptySet(); Store.hiddenChans = emptySet()
-                Store.put("lastLive", ""); Store.put("lastFav", "")
+                Store.put("lastLive", ""); Store.put("lastFav", ""); Store.put("recent", "")
                 Data.reset()
                 startActivity(Intent(this, LoginActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NEW_TASK))
             }),

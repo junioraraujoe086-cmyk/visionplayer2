@@ -2,7 +2,11 @@ package com.vision.player
 
 import android.app.Activity
 import android.content.Intent
+import android.content.Context
 import android.graphics.Color
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.wifi.WifiManager
 import android.app.Dialog
 import android.os.Bundle
 import android.os.Handler
@@ -22,6 +26,8 @@ class HomeActivity : Activity() {
     private val h = Handler(Looper.getMainLooper())
     private lateinit var timeTv: TextView
     private lateinit var dateTv: TextView
+    private lateinit var netIcon: NetIcon
+    private lateinit var netTv: TextView
     private val fmtTime = SimpleDateFormat("HH:mm", Locale("pt", "BR"))
     private val fmtDate = SimpleDateFormat("EEEE, dd/MM/yyyy", Locale("pt", "BR"))
 
@@ -33,6 +39,31 @@ class HomeActivity : Activity() {
             dateTv.text = fmtDate.format(now).replaceFirstChar { it.uppercase() }
             h.postDelayed(this, 60_000L - (System.currentTimeMillis() % 60_000L) + 50L)
         }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun updateNet() {
+        try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val n = cm.activeNetwork
+            val caps = if (n == null) null else cm.getNetworkCapabilities(n)
+            when {
+                caps == null -> { netIcon.set(0, 0); netTv.text = "Sem rede"; netTv.setTextColor(Color.parseColor("#FF3B30")) }
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> { netIcon.set(2, 0); netTv.text = "Cabo"; netTv.setTextColor(Color.parseColor("#BBBBBB")) }
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> {
+                    val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+                    val lv = WifiManager.calculateSignalLevel(wm.connectionInfo.rssi, 4)
+                    netIcon.set(1, lv)
+                    netTv.text = when (lv) { 0 -> "Wi-Fi fraco"; 1 -> "Wi-Fi fraco"; 2 -> "Wi-Fi bom"; else -> "Wi-Fi forte" }
+                    netTv.setTextColor(Color.parseColor("#BBBBBB"))
+                }
+                else -> { netIcon.set(1, 3); netTv.text = "Conectado"; netTv.setTextColor(Color.parseColor("#BBBBBB")) }
+            }
+        } catch (e: Exception) { }
+    }
+
+    private val netTick = object : Runnable {
+        override fun run() { updateNet(); h.postDelayed(this, 4000L) }
     }
 
     override fun onCreate(b: Bundle?) {
@@ -92,6 +123,20 @@ class HomeActivity : Activity() {
         cl.topMargin = dp(18)
         cl.rightMargin = dp(36)
         frame.addView(clock, cl)
+        // Sinal de Wi-Fi / cabo no canto superior esquerdo
+        netIcon = NetIcon(this)
+        netTv = TextView(this)
+        netTv.textSize = 18f
+        netTv.setTextColor(Color.parseColor("#BBBBBB"))
+        netTv.setPadding(dp(10), 0, 0, 0)
+        val net = LinearLayout(this)
+        net.gravity = Gravity.CENTER_VERTICAL
+        net.addView(netIcon, LinearLayout.LayoutParams(dp(46), dp(46)))
+        net.addView(netTv)
+        val nl = FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START)
+        nl.topMargin = dp(18)
+        nl.leftMargin = dp(36)
+        frame.addView(net, nl)
         setContentView(frame)
         a.requestFocus()
         Thread {
@@ -114,6 +159,6 @@ class HomeActivity : Activity() {
         return super.dispatchKeyEvent(e)
     }
 
-    override fun onResume() { super.onResume(); h.removeCallbacks(tick); h.post(tick) }
-    override fun onPause() { super.onPause(); h.removeCallbacks(tick) }
+    override fun onResume() { super.onResume(); h.removeCallbacks(tick); h.post(tick); h.removeCallbacks(netTick); h.post(netTick) }
+    override fun onPause() { super.onPause(); h.removeCallbacks(tick); h.removeCallbacks(netTick) }
 }

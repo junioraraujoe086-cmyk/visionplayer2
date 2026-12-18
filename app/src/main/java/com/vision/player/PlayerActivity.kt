@@ -29,7 +29,9 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
-import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class PlayerActivity : Activity() {
     private lateinit var exo: ExoPlayer
@@ -40,6 +42,13 @@ class PlayerActivity : Activity() {
     private lateinit var bEpg: TextView
     private lateinit var bNext: TextView
     private lateinit var rowNext: LinearLayout
+    private lateinit var rowProg: LinearLayout
+    private lateinit var tStart: TextView
+    private lateinit var tEnd: TextView
+    private lateinit var barFill: View
+    private var query = ""
+    private var rowOff = 0
+    private val hm = SimpleDateFormat("HH:mm", Locale("pt", "BR"))
     private lateinit var spinner: ProgressBar
     private lateinit var unavail: TextView
     private var armed = false
@@ -65,6 +74,11 @@ class PlayerActivity : Activity() {
     private class Row(val num: String, val title: String, val icon: String)
     private class VH(val num: TextView, val logo: ImageView, val name: TextView)
 
+    // Só entra no histórico depois de assistir uns segundos
+    private val rec = Runnable {
+        val c = list.getOrNull(cur) ?: return@Runnable
+        if (!Data.isAdult(c)) Store.addRecent(c.id)
+    }
     private val hide = Runnable { banner.visibility = View.GONE }
     private val retry = Runnable {
         try { exo.seekToDefaultPosition(); exo.prepare() } catch (e: Exception) {}
@@ -80,6 +94,7 @@ class PlayerActivity : Activity() {
 
     private fun startLoading() {
         spinner.visibility = View.VISIBLE
+        spinner.bringToFront()
         unavail.visibility = View.GONE
         if (!armed) { armed = true; h.postDelayed(loadTimeout, 120_000L) }
     }
@@ -130,7 +145,7 @@ class PlayerActivity : Activity() {
     private fun lv(): ListView {
         val l = ListView(this)
         l.divider = ColorDrawable(Color.TRANSPARENT)
-        l.dividerHeight = dp(8)
+        l.dividerHeight = dp(5)
         l.setPadding(dp(10), dp(8), dp(10), dp(8))
         l.clipToPadding = false
         l.setDrawSelectorOnTop(true)
@@ -158,18 +173,18 @@ class PlayerActivity : Activity() {
                 val row = LinearLayout(act)
                 row.orientation = LinearLayout.HORIZONTAL
                 row.gravity = Gravity.CENTER_VERTICAL
-                row.setPadding(act.dp(14), act.dp(8), act.dp(14), act.dp(8))
+                row.setPadding(act.dp(12), act.dp(5), act.dp(12), act.dp(5))
                 val num = TextView(act)
-                num.textSize = 20f
+                num.textSize = 18f
                 num.setTextColor(Color.parseColor("#CCCCCC"))
-                row.addView(num, LinearLayout.LayoutParams(act.dp(62), -2))
+                row.addView(num, LinearLayout.LayoutParams(act.dp(54), -2))
                 val logo = ImageView(act)
                 logo.scaleType = ImageView.ScaleType.FIT_CENTER
-                val ll = LinearLayout.LayoutParams(act.dp(44), act.dp(44))
-                ll.rightMargin = act.dp(12)
+                val ll = LinearLayout.LayoutParams(act.dp(38), act.dp(38))
+                ll.rightMargin = act.dp(10)
                 row.addView(logo, ll)
                 val name = TextView(act)
-                name.textSize = 22f
+                name.textSize = 20f
                 name.setTextColor(Color.WHITE)
                 name.maxLines = 2
                 name.ellipsize = android.text.TextUtils.TruncateAt.END
@@ -237,7 +252,6 @@ class PlayerActivity : Activity() {
         spinner.isIndeterminate = true
         spinner.indeterminateTintList = ColorStateList.valueOf(LIME)
         spinner.visibility = View.GONE
-        root.addView(spinner, FrameLayout.LayoutParams(dp(72), dp(72), Gravity.CENTER))
         unavail = TextView(this)
         unavail.text = "Canal Indisponível\nTroque de Canal"
         unavail.textSize = 30f
@@ -289,10 +303,35 @@ class PlayerActivity : Activity() {
         rowNext.visibility = View.GONE
         rowNext.addView(lbl("A SEGUIR", LIME, 15f))
         rowNext.addView(bNext, LinearLayout.LayoutParams(0, -2, 1f))
+        tStart = txt(Color.WHITE, 17f)
+        tEnd = txt(Color.WHITE, 17f)
+        val track = LinearLayout(this)
+        track.weightSum = 100f
+        val tb = GradientDrawable()
+        tb.setColor(Color.parseColor("#55FFFFFF"))
+        tb.cornerRadius = dp(6).toFloat()
+        track.background = tb
+        barFill = View(this)
+        val fb = GradientDrawable()
+        fb.setColor(LIME)
+        fb.cornerRadius = dp(6).toFloat()
+        barFill.background = fb
+        track.addView(barFill, LinearLayout.LayoutParams(0, -1, 0f))
+        rowProg = LinearLayout(this)
+        rowProg.gravity = Gravity.CENTER_VERTICAL
+        rowProg.visibility = View.GONE
+        rowProg.addView(tStart)
+        val tl = LinearLayout.LayoutParams(0, dp(10), 1f)
+        tl.setMargins(dp(14), 0, dp(14), 0)
+        rowProg.addView(track, tl)
+        rowProg.addView(tEnd)
         val col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
         col.addView(bName)
         col.addView(rowNow)
+        val pl = LinearLayout.LayoutParams(-1, -2)
+        pl.topMargin = dp(4); pl.bottomMargin = dp(2)
+        col.addView(rowProg, pl)
         col.addView(rowNext)
         banner = LinearLayout(this)
         banner.gravity = Gravity.CENTER_VERTICAL
@@ -315,9 +354,9 @@ class PlayerActivity : Activity() {
         panel = LinearLayout(this)
         panel.setBackgroundColor(Color.parseColor("#EE000000"))
         panel.visibility = View.GONE
-        panel.addView(catList, LinearLayout.LayoutParams(dp(290), -1))
-        panel.addView(chList, LinearLayout.LayoutParams(dp(560), -1))
-        root.addView(panel, FrameLayout.LayoutParams(dp(850), -1, Gravity.START))
+        panel.addView(catList, LinearLayout.LayoutParams(dp(270), -1))
+        panel.addView(chList, LinearLayout.LayoutParams(dp(500), -1))
+        root.addView(panel, FrameLayout.LayoutParams(dp(770), -1, Gravity.START))
 
         warn = TextView(this)
         warn.textSize = 34f
@@ -334,6 +373,8 @@ class PlayerActivity : Activity() {
         numTv.setPadding(dp(30), dp(20), dp(30), dp(20))
         numTv.visibility = View.GONE
         root.addView(numTv, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END))
+        // Bolinha verde por último = aparece por cima da lista e de tudo
+        root.addView(spinner, FrameLayout.LayoutParams(dp(72), dp(72), Gravity.CENTER))
         setContentView(root)
         startLoading()
 
@@ -352,7 +393,8 @@ class PlayerActivity : Activity() {
     }
 
     private fun start() {
-        cats = if (fav) listOf(Cat("fav", "Favoritos")) else Data.liveCats()
+        cats = if (fav) listOf(Cat("fav", "Favoritos")) else
+            listOf(Cat(V_SEARCH, "🔍  Buscar"), Cat(V_FAV, "❤️  Favoritos"), Cat(V_RECENT, "🕐  Últimos Assistidos")) + Data.liveCats()
         refreshCats()
         catList.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(p: AdapterView<*>?, v: View?, i: Int, id: Long) {
@@ -364,23 +406,26 @@ class PlayerActivity : Activity() {
         }
         catList.setOnItemClickListener { _, _, i, _ ->
             val c = cats.getOrNull(i) ?: return@setOnItemClickListener
+            if (c.id == V_SEARCH) { askSearch(); return@setOnItemClickListener }
             if (!fav && catLocked(c.id)) unlockThen(c.id) { showCat(c); chList.requestFocus() } else chList.requestFocus()
         }
         chList.setOnItemClickListener { _, _, i, _ ->
             val cc = curCat
+            if (cc != null && cc.id == V_SEARCH && i == 0) { askSearch(); return@setOnItemClickListener }
             if (cc != null && !fav && catLocked(cc.id)) {
                 unlockThen(cc.id) { showCat(cc); chList.requestFocus() }
                 return@setOnItemClickListener
             }
-            val ch = shown.getOrNull(i) ?: return@setOnItemClickListener
+            val k = i - rowOff
+            val ch = shown.getOrNull(k) ?: return@setOnItemClickListener
             if (chLocked(ch)) {
                 unlockThen(ch.cat) {
                     curCat?.let { showCat(it) }
-                    list = shown; play(i); hidePanel()
+                    list = shown; play(k); hidePanel()
                 }
                 return@setOnItemClickListener
             }
-            list = shown; play(i); hidePanel()
+            list = shown; play(k); hidePanel()
         }
         val pool = if (fav) Data.favs() else Data.livePool()
         if (pool.isEmpty()) {
@@ -397,18 +442,47 @@ class PlayerActivity : Activity() {
         play(list.indexOf(c))
     }
 
+    private fun askSearch() {
+        askText("Buscar canal", "Digite o nome do canal", query, "Buscar") { q ->
+            query = q
+            val c = cats.firstOrNull { it.id == V_SEARCH } ?: return@askText
+            showCat(c)
+            chList.requestFocus()
+            if (shown.isNotEmpty()) chList.setSelection(1)
+        }
+    }
+
     private fun showCat(c: Cat) {
         curCat = c
         val locked = !fav && catLocked(c.id)
-        shown = if (locked) emptyList() else if (fav) Data.favs() else Data.liveIn(c.id)
-        chAd.rows = if (locked) {
-            listOf(Row("", "🔒  Pasta bloqueada\nPressione OK e digite a senha", ""))
-        } else {
-            shown.map { if (chLocked(it)) Row(it.num.toString(), "🔒  Bloqueado", "") else Row(it.num.toString(), it.name, it.icon) }
+        shown = if (locked) emptyList() else when (c.id) {
+            V_SEARCH -> Data.search(query).filter { !catLocked(it.cat) }
+            V_FAV -> Data.favs()
+            V_RECENT -> Data.recent()
+            else -> if (fav) Data.favs() else Data.liveIn(c.id)
         }
+        rowOff = if (c.id == V_SEARCH && !locked) 1 else 0
+        val rows = ArrayList<Row>()
+        if (locked) {
+            rows.add(Row("", "🔒  Pasta bloqueada\nPressione OK e digite a senha", ""))
+        } else {
+            if (rowOff == 1) rows.add(Row("", if (query.isBlank()) "🔍  Pressione OK e digite o nome" else "🔍  Busca: $query  (OK para mudar)", ""))
+            if (shown.isEmpty()) {
+                val msg = when (c.id) {
+                    V_SEARCH -> if (query.isBlank()) "" else "Nenhum canal encontrado"
+                    V_FAV -> "Nenhum favorito escolhido.\nEscolha em Configurações."
+                    V_RECENT -> "Nenhum canal assistido ainda."
+                    else -> ""
+                }
+                if (msg.isNotEmpty()) rows.add(Row("", msg, ""))
+            }
+            shown.forEach { rows.add(if (chLocked(it)) Row(it.num.toString(), "🔒  Bloqueado", "") else Row(it.num.toString(), it.name, it.icon)) }
+        }
+        chAd.rows = rows
         chAd.notifyDataSetChanged()
         val id = list.getOrNull(cur)?.id
-        chList.setSelection(shown.indexOfFirst { it.id == id }.coerceAtLeast(0))
+        val idx = shown.indexOfFirst { it.id == id }
+        chList.setSelection(if (idx >= 0) idx + rowOff else 0)
     }
 
     private fun showPanel() {
@@ -417,7 +491,8 @@ class PlayerActivity : Activity() {
         banner.visibility = View.GONE
         panel.visibility = View.VISIBLE
         val c = list.getOrNull(cur)
-        val ci = if (fav) 0 else cats.indexOfFirst { it.id == c?.cat }.coerceAtLeast(0)
+        val found = cats.indexOfFirst { it.id == c?.cat }
+        val ci = if (fav) 0 else if (found >= 0) found else minOf(3, cats.size - 1)
         catAd.mark = ci
         catAd.notifyDataSetChanged()
         catList.setSelection(ci)
@@ -439,6 +514,8 @@ class PlayerActivity : Activity() {
         Store.put(if (fav) "lastFav" else "lastLive", c.id)
         stopLoading()
         startLoading()
+        h.removeCallbacks(rec)
+        h.postDelayed(rec, 8000)
         exo.setMediaItem(MediaItem.fromUri(Api.url(c)))
         exo.prepare()
         exo.playWhenReady = true
@@ -450,21 +527,36 @@ class PlayerActivity : Activity() {
         bEpg.text = ""
         bNext.text = ""
         rowNext.visibility = View.GONE
+        rowProg.visibility = View.GONE
         Img.load(c.icon, bIcon)
         banner.visibility = View.VISIBLE
         h.removeCallbacks(hide)
-        h.postDelayed(hide, 5000)
+        h.postDelayed(hide, 6000)
         Thread {
             try {
                 val g = Api.epg(c.id)
                 if (g.isNotEmpty()) {
                     runOnUiThread {
-                        if (list.getOrNull(cur)?.id == c.id) {
-                            bEpg.text = g[0]
-                            if (g.size > 1 && g[1].isNotBlank()) {
-                                bNext.text = g[1]
-                                rowNext.visibility = View.VISIBLE
-                            }
+                        if (list.getOrNull(cur)?.id != c.id) return@runOnUiThread
+                        val now = System.currentTimeMillis() / 1000
+                        var i = g.indexOfFirst { it.start in 1..now && it.end > now }
+                        val inTime = i >= 0
+                        if (i < 0) i = 0
+                        val p = g[i]
+                        bEpg.text = p.title
+                        if (inTime && p.end > p.start) {
+                            tStart.text = hm.format(Date(p.start * 1000))
+                            tEnd.text = hm.format(Date(p.end * 1000))
+                            val pct = ((now - p.start) * 100f / (p.end - p.start)).coerceIn(2f, 100f)
+                            val lp = barFill.layoutParams as LinearLayout.LayoutParams
+                            lp.weight = pct
+                            barFill.layoutParams = lp
+                            rowProg.visibility = View.VISIBLE
+                        }
+                        val nx = g.getOrNull(i + 1)
+                        if (nx != null && nx.title.isNotBlank()) {
+                            bNext.text = if (nx.start > 0) hm.format(Date(nx.start * 1000)) + "  " + nx.title else nx.title
+                            rowNext.visibility = View.VISIBLE
                         }
                     }
                 }
