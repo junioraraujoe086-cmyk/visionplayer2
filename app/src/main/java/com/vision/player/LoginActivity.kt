@@ -39,7 +39,7 @@ class LoginActivity : Activity() {
         val logo = ImageView(this)
         logo.setImageResource(R.drawable.logo)
         logo.adjustViewBounds = true
-        left.addView(logo, FrameLayout.LayoutParams(dp(380), FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        left.addView(logo, FrameLayout.LayoutParams(dp(240), FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         root.addView(left, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
 
         // ---- Lado direito: formulário ----

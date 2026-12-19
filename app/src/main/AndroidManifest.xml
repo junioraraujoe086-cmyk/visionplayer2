@@ -7,8 +7,8 @@
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <application
         android:label="Vision Player"
-        android:icon="@drawable/logo"
-        android:banner="@drawable/logo"
+        android:icon="@drawable/logo_icon"
+        android:banner="@drawable/logo_icon"
         android:usesCleartextTraffic="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
         <activity android:name=".SplashActivity" android:exported="true" android:screenOrientation="landscape">

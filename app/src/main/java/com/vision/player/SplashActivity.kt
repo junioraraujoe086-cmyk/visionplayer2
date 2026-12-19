@@ -22,7 +22,7 @@ class SplashActivity : Activity() {
         val logo = ImageView(this)
         logo.setImageResource(R.drawable.logo)
         logo.adjustViewBounds = true
-        root.addView(logo, LinearLayout.LayoutParams(dp(420), LinearLayout.LayoutParams.WRAP_CONTENT))
+        root.addView(logo, LinearLayout.LayoutParams(dp(260), LinearLayout.LayoutParams.WRAP_CONTENT))
         val ver = TextView(this)
         ver.text = "Versão " + versionName()
         ver.textSize = 20f

@@ -45,7 +45,7 @@ fun Context.toast(t: String) { Toast.makeText(this, t, Toast.LENGTH_SHORT).show(
 
 fun Context.versionName(): String {
     val v: String? = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { null }
-    return v ?: "1.4"
+    return v ?: "1.5"
 }
 
 /** Janela verde e arredondada (mesmo estilo dos menus). O primeiro botão já abre selecionado. */
@@ -134,6 +134,52 @@ fun Context.btn(t: String, size: Float = 24f, radius: Int = 14, icon: Int = 0, a
     v.setOnFocusChangeListener { _, f -> paint(f) }
     v.setOnClickListener { onClick() }
     return v
+}
+
+
+/**
+ * Botão da Página Inicial: fundo preto com borda verde; com foco fica todo verde.
+ * vertical = ícone em cima e texto embaixo (quadros grandes). Senão, ícone à esquerda (botões da direita).
+ */
+fun Context.homeBtn(t: String, size: Float, icon: Int, vertical: Boolean, limeContent: Boolean, onClick: () -> Unit): TextView {
+    val v = TextView(this)
+    v.text = t
+    v.textSize = size
+    v.isFocusable = true
+    v.isClickable = true
+    val ic: Drawable? = if (icon != 0) getDrawable(icon)?.mutate() else null
+    if (ic != null) {
+        val s = dp(if (vertical) 92 else 32)
+        ic.setBounds(0, 0, s, s)
+        if (vertical) v.setCompoundDrawablesRelative(null, ic, null, null) else v.setCompoundDrawablesRelative(ic, null, null, null)
+        v.compoundDrawablePadding = dp(if (vertical) 14 else 20)
+    }
+    if (vertical) { v.gravity = Gravity.CENTER; v.setPadding(dp(16), dp(16), dp(16), dp(16)) }
+    else { v.gravity = Gravity.CENTER_VERTICAL or Gravity.START; v.setPadding(dp(26), dp(8), dp(16), dp(8)) }
+    fun paint(f: Boolean) {
+        val g = GradientDrawable()
+        g.setColor(if (f) LIME else Color.parseColor("#D9000000"))
+        g.cornerRadius = dp(10).toFloat()
+        g.setStroke(dp(2), LIME)
+        v.background = g
+        val tc = if (f) Color.BLACK else if (limeContent) LIME else Color.WHITE
+        v.setTextColor(tc)
+        if (ic is VectorDrawable) ic.setTint(tc)
+    }
+    paint(false)
+    v.setOnFocusChangeListener { _, f -> paint(f) }
+    v.setOnClickListener { onClick() }
+    return v
+}
+
+/** Fundo da Página Inicial: preto com um brilho verde escuro suave (degradê). */
+fun Context.homeBackground(): GradientDrawable {
+    val g = GradientDrawable()
+    g.gradientType = GradientDrawable.RADIAL_GRADIENT
+    g.colors = intArrayOf(Color.parseColor("#143300"), Color.parseColor("#071500"), Color.BLACK)
+    g.setGradientCenter(0.72f, 0.72f)
+    g.gradientRadius = resources.displayMetrics.widthPixels * 0.75f
+    return g
 }
 
 /** Bolinha verde girando no meio da tela (liga/desliga). Chamar na thread principal, depois do setContentView. */

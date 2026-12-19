@@ -71,6 +71,11 @@ class PlayerActivity : Activity() {
     private lateinit var catAd: RowAdapter
     private lateinit var chAd: RowAdapter
 
+    private val GREEN_SEL = Color.parseColor("#2E9E4A")
+    private val GREEN_TXT = Color.parseColor("#3FD068")
+    private lateinit var hdrTitle: TextView
+    private lateinit var hdrCount: TextView
+
     private class Row(val num: String, val title: String, val icon: String)
     private class VH(val num: TextView, val logo: ImageView, val name: TextView)
 
@@ -163,13 +168,13 @@ class PlayerActivity : Activity() {
     private fun lv(): ListView {
         val l = ListView(this)
         l.divider = ColorDrawable(Color.TRANSPARENT)
-        l.dividerHeight = dp(5)
-        l.setPadding(dp(10), dp(8), dp(10), dp(8))
+        l.dividerHeight = dp(2)
+        l.setPadding(dp(6), dp(6), dp(6), dp(6))
         l.clipToPadding = false
-        l.setDrawSelectorOnTop(true)
+        l.setDrawSelectorOnTop(false)
         val green = GradientDrawable()
-        green.setColor(Color.parseColor("#889BFF00"))
-        green.cornerRadius = dp(12).toFloat()
+        green.setColor(GREEN_SEL)
+        green.cornerRadius = dp(6).toFloat()
         val sel = StateListDrawable()
         sel.addState(intArrayOf(android.R.attr.state_focused), green)
         sel.addState(intArrayOf(), ColorDrawable(Color.TRANSPARENT))
@@ -191,7 +196,7 @@ class PlayerActivity : Activity() {
                 val row = LinearLayout(act)
                 row.orientation = LinearLayout.HORIZONTAL
                 row.gravity = Gravity.CENTER_VERTICAL
-                row.setPadding(act.dp(12), act.dp(5), act.dp(12), act.dp(5))
+                row.setPadding(act.dp(12), act.dp(8), act.dp(12), act.dp(8))
                 val num = TextView(act)
                 num.textSize = 18f
                 num.setTextColor(Color.parseColor("#CCCCCC"))
@@ -226,10 +231,11 @@ class PlayerActivity : Activity() {
                 vh.logo.setImageDrawable(null)
                 vh.logo.visibility = View.GONE
             }
-            val bg = GradientDrawable()
-            bg.cornerRadius = act.dp(12).toFloat()
-            bg.setColor(Color.parseColor(if (p == mark) "#44FFFFFF" else "#1AFFFFFF"))
-            view.background = bg
+            view.background = null
+            if (!withNum) {
+                vh.name.setTextColor(if (p == mark) GREEN_TXT else Color.WHITE)
+                vh.name.setTypeface(null, if (p == mark) Typeface.BOLD else Typeface.NORMAL)
+            }
             return view
         }
     }
@@ -376,11 +382,31 @@ class PlayerActivity : Activity() {
         catList.adapter = catAd
         chList.adapter = chAd
         panel = LinearLayout(this)
-        panel.setBackgroundColor(Color.parseColor("#EE000000"))
+        panel.setBackgroundColor(Color.parseColor("#F2000000"))
         panel.visibility = View.GONE
-        panel.addView(catList, LinearLayout.LayoutParams(dp(270), -1))
-        panel.addView(chList, LinearLayout.LayoutParams(dp(500), -1))
-        root.addView(panel, FrameLayout.LayoutParams(dp(770), -1, Gravity.START))
+        catList.setBackgroundColor(Color.parseColor("#33FFFFFF"))
+        panel.addView(catList, LinearLayout.LayoutParams(dp(200), -1))
+        // Cabeçalho da lista: nome da pasta + posição (ex.: 35/132)
+        hdrTitle = TextView(this)
+        hdrTitle.textSize = 22f
+        hdrTitle.setTextColor(Color.WHITE)
+        hdrTitle.setTypeface(null, Typeface.BOLD)
+        hdrTitle.maxLines = 1
+        hdrTitle.ellipsize = android.text.TextUtils.TruncateAt.END
+        hdrCount = TextView(this)
+        hdrCount.textSize = 18f
+        hdrCount.setTextColor(Color.parseColor("#CCCCCC"))
+        val hdr = LinearLayout(this)
+        hdr.gravity = Gravity.CENTER_VERTICAL
+        hdr.setPadding(dp(18), dp(12), dp(18), dp(6))
+        hdr.addView(hdrTitle, LinearLayout.LayoutParams(0, -2, 1f))
+        hdr.addView(hdrCount)
+        val chCol = LinearLayout(this)
+        chCol.orientation = LinearLayout.VERTICAL
+        chCol.addView(hdr, LinearLayout.LayoutParams(-1, -2))
+        chCol.addView(chList, LinearLayout.LayoutParams(-1, 0, 1f))
+        panel.addView(chCol, LinearLayout.LayoutParams(dp(440), -1))
+        root.addView(panel, FrameLayout.LayoutParams(dp(640), -1, Gravity.START))
 
         warn = TextView(this)
         warn.textSize = 34f
@@ -426,6 +452,10 @@ class PlayerActivity : Activity() {
                 if (catAd.mark != i) { catAd.mark = i; catAd.notifyDataSetChanged() }
                 showCat(c)
             }
+            override fun onNothingSelected(p: AdapterView<*>?) {}
+        }
+        chList.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: AdapterView<*>?, v: View?, i: Int, id: Long) { updateCount(i) }
             override fun onNothingSelected(p: AdapterView<*>?) {}
         }
         catList.setOnItemClickListener { _, _, i, _ ->
@@ -482,8 +512,13 @@ class PlayerActivity : Activity() {
         }
     }
 
+    private fun updateCount(i: Int) {
+        hdrCount.text = if (shown.isEmpty()) "" else "${(i - rowOff + 1).coerceIn(1, shown.size)}/${shown.size}"
+    }
+
     private fun showCat(c: Cat) {
         curCat = c
+        hdrTitle.text = c.name
         val locked = !fav && catLocked(c.id)
         shown = if (locked) emptyList() else when (c.id) {
             V_SEARCH -> Data.search(query).filter { !catLocked(it.cat) }
@@ -513,6 +548,7 @@ class PlayerActivity : Activity() {
         val id = list.getOrNull(cur)?.id
         val idx = shown.indexOfFirst { it.id == id }
         chList.setSelection(if (idx >= 0) idx + rowOff else 0)
+        updateCount(if (idx >= 0) idx + rowOff else 0)
     }
 
     private fun showPanel() {
