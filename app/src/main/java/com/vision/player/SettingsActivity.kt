@@ -19,9 +19,28 @@ import java.util.Date
 class SettingsActivity : Activity() {
     private lateinit var logoBtn: TextView
     private lateinit var lockBtn: TextView
+    private lateinit var homeBtn: TextView
 
     private fun logoLabel() = "Logo dos Canais: " + if (Store.showLogos) "Ligado" else "Desligado"
     private fun lockLabel() = "Bloquear Canais Adultos: " + if (Store.lockOn) "Ligado 🔒" else "Desligado"
+
+    private fun homeLabel() = "Ativar Página Inicial: " + if (Store.homeOn) "Ligado" else "Desligado"
+
+    private fun toggleHome() {
+        if (Store.homeOn) {
+            vpDialog("⚠️ Atenção", "Quando desativado, ao abrir o aplicativo ele irá para o último canal assistido.\n\nContinuar ?", true,
+                Pair<String, () -> Unit>("Sim", {
+                    Store.homeOn = false
+                    homeBtn.text = homeLabel()
+                    toast("Página Inicial desativada")
+                }),
+                Pair<String, () -> Unit>("Não", { }))
+        } else {
+            Store.homeOn = true
+            homeBtn.text = homeLabel()
+            toast("Página Inicial ativada")
+        }
+    }
 
     private fun toggleLock() {
         if (Store.lockOn) {
@@ -127,10 +146,12 @@ class SettingsActivity : Activity() {
         val bLockCats = mk("Bloquear Pastas") { pickLocked(false) }
         val bAspect = mk("Proporção de Tela") { aspect() }
         val bPass = mk("Trocar Senha") { pass() }
+        homeBtn = mk(homeLabel()) { toggleHome() }
 
         section("Canais Favoritos", bFav)
         section("Conta", bInfo, bRefresh, bOut)
         section("Canais", logoBtn, lockBtn, bHideCats, bHideChans, bLockCats)
+        section("Página Inicial", homeBtn)
         section("Aplicativo", bAspect, bPass)
 
         val v = TextView(this)
@@ -250,7 +271,8 @@ class SettingsActivity : Activity() {
                 Store.server = ""; Store.user = ""; Store.pass = ""
                 Store.favs = emptySet(); Store.lockedCats = emptySet()
                 Store.hiddenCats = emptySet(); Store.hiddenChans = emptySet()
-                Store.put("lastLive", ""); Store.put("lastFav", ""); Store.put("recent", "")
+                Store.put("lastLive", ""); Store.put("lastFav", ""); Store.put("lastMode", ""); Store.put("recent", ""); Store.profileName = ""
+                Session.reset()
                 Data.reset()
                 startActivity(Intent(this, LoginActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NEW_TASK))
             }),

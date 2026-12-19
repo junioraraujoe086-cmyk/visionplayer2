@@ -45,7 +45,7 @@ fun Context.toast(t: String) { Toast.makeText(this, t, Toast.LENGTH_SHORT).show(
 
 fun Context.versionName(): String {
     val v: String? = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { null }
-    return v ?: "1.3"
+    return v ?: "1.4"
 }
 
 /** Janela verde e arredondada (mesmo estilo dos menus). O primeiro botão já abre selecionado. */
@@ -104,7 +104,7 @@ fun Activity.vpDialog(title: String, msg: String, cancelable: Boolean, vararg bt
  * Botão. radius = arredondamento em dp. icon = drawable (opcional) que aparece à ESQUERDA do texto.
  * Ícones vetoriais são pintados com a cor do texto; imagens PNG ficam como estão.
  */
-fun Context.btn(t: String, size: Float = 24f, radius: Int = 14, icon: Int = 0, accent: Int = LIME, padV: Int = 16, onClick: () -> Unit): TextView {
+fun Context.btn(t: String, size: Float = 24f, radius: Int = 14, icon: Int = 0, accent: Int = LIME, padV: Int = 16, limeText: Boolean = false, onClick: () -> Unit): TextView {
     val v = TextView(this)
     v.text = t
     v.textSize = size
@@ -126,7 +126,7 @@ fun Context.btn(t: String, size: Float = 24f, radius: Int = 14, icon: Int = 0, a
         g.setStroke(dp(2), accent)
         v.background = g
         val green = accent == LIME
-        val tc = if (f) (if (green) Color.BLACK else Color.WHITE) else (if (green) Color.WHITE else accent)
+        val tc = if (f) (if (green) Color.BLACK else Color.WHITE) else (if (green) (if (limeText) LIME else Color.WHITE) else accent)
         v.setTextColor(tc)
         if (ic is VectorDrawable) ic.setTint(tc)
     }

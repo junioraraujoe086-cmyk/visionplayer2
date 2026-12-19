@@ -44,6 +44,14 @@ object Store {
     var pin: String
         get() = str("pin", "8989")
         set(v) { put("pin", v) }
+    // Nome do perfil (digitado na tela de login)
+    var profileName: String
+        get() = str("profileName")
+        set(v) { put("profileName", v) }
+    // Página Inicial ligada (padrão). Desligada = o app abre direto no último canal assistido.
+    var homeOn: Boolean
+        get() = p.getBoolean("homeOn", true)
+        set(v) { p.edit().putBoolean("homeOn", v).apply() }
     var showLogos: Boolean
         get() = p.getBoolean("logos", true)
         set(v) { p.edit().putBoolean("logos", v).apply() }
@@ -78,6 +86,12 @@ object Store {
     var hiddenChans: Set<String>
         get() = p.getStringSet("hiddenChans", null)?.toSet() ?: emptySet()
         set(v) { p.edit().putStringSet("hiddenChans", v).apply() }
+}
+
+/** Guarda, só enquanto o app está aberto, de qual pasta o cliente escolheu o canal que está passando. */
+object Session {
+    var panelCat: String = ""
+    fun reset() { panelCat = "" }
 }
 
 object Net {
@@ -119,7 +133,7 @@ object Api {
         val c = URL(u).openConnection() as HttpURLConnection
         c.connectTimeout = 10000
         c.readTimeout = 30000
-        c.setRequestProperty("User-Agent", "VisionPlayer/1.3")
+        c.setRequestProperty("User-Agent", "VisionPlayer/1.4")
         return c.inputStream.bufferedReader().use { it.readText() }
     }
     fun api(action: String = "", extra: String = ""): String {

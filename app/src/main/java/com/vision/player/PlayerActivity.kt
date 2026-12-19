@@ -120,7 +120,25 @@ class PlayerActivity : Activity() {
 
     private fun openChannel(c: Ch) {
         list = if (fav) Data.favs() else Data.liveIn(c.cat)
+        if (!fav) Session.panelCat = c.cat
         play(list.indexOf(c))
+    }
+
+    // Escolheu um canal na lista: se for o mesmo que já está passando, só esconde a lista (não recarrega)
+    private fun pickChannel(k: Int) {
+        val ch = shown.getOrNull(k) ?: return
+        if (!fav) curCat?.let { Session.panelCat = it.id }
+        val same = list.getOrNull(cur)?.id == ch.id
+        list = shown
+        if (same && !gaveUp) { cur = k; hidePanel(); return }
+        play(k); hidePanel()
+    }
+
+    // Lista de canais de uma pasta (incluindo as pastas especiais)
+    private fun listOfCat(id: String): List<Ch>? = when (id) {
+        V_FAV -> Data.favs()
+        V_RECENT -> Data.recent()
+        else -> null
     }
 
     // ---- bloqueio de canais adultos ----
@@ -335,14 +353,20 @@ class PlayerActivity : Activity() {
         col.addView(rowNext)
         banner = LinearLayout(this)
         banner.gravity = Gravity.CENTER_VERTICAL
-        banner.setBackgroundColor(Color.parseColor("#CC000000"))
-        banner.setPadding(dp(32), dp(14), dp(32), dp(14))
+        val bb = GradientDrawable()
+        bb.setColor(Color.parseColor("#E6000000"))
+        bb.cornerRadius = dp(26).toFloat()
+        bb.setStroke(dp(3), LIME)
+        banner.background = bb
+        banner.setPadding(dp(28), dp(14), dp(28), dp(14))
         banner.visibility = View.GONE
         val il = LinearLayout.LayoutParams(dp(84), dp(84))
         il.rightMargin = dp(22)
         banner.addView(bIcon, il)
         banner.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
-        root.addView(banner, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        val bl = FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM)
+        bl.setMargins(dp(28), 0, dp(28), dp(24))
+        root.addView(banner, bl)
 
         showLogos = Store.showLogos
         catAd = RowAdapter(false, false)
@@ -421,11 +445,11 @@ class PlayerActivity : Activity() {
             if (chLocked(ch)) {
                 unlockThen(ch.cat) {
                     curCat?.let { showCat(it) }
-                    list = shown; play(k); hidePanel()
+                    pickChannel(k)
                 }
                 return@setOnItemClickListener
             }
-            list = shown; play(k); hidePanel()
+            pickChannel(k)
         }
         val pool = if (fav) Data.favs() else Data.livePool()
         if (pool.isEmpty()) {
@@ -438,7 +462,13 @@ class PlayerActivity : Activity() {
         val last = Store.str(if (fav) "lastFav" else "lastLive")
         val c = pool.firstOrNull { it.id == last && !chLocked(it) } ?: pool.firstOrNull { !chLocked(it) }
         if (c == null) { stopLoading(); showPanel(); return }
-        list = if (fav) pool else Data.liveIn(c.cat)
+        val vl = if (fav) null else listOfCat(Session.panelCat)
+        if (vl != null && vl.any { it.id == c.id }) {
+            list = vl
+        } else {
+            list = if (fav) pool else Data.liveIn(c.cat)
+            if (!fav) Session.panelCat = c.cat
+        }
         play(list.indexOf(c))
     }
 
@@ -491,8 +521,13 @@ class PlayerActivity : Activity() {
         banner.visibility = View.GONE
         panel.visibility = View.VISIBLE
         val c = list.getOrNull(cur)
-        val found = cats.indexOfFirst { it.id == c?.cat }
-        val ci = if (fav) 0 else if (found >= 0) found else minOf(3, cats.size - 1)
+        var ci = 0
+        if (!fav) {
+            val pc = Session.panelCat
+            ci = if (pc.isNotEmpty()) cats.indexOfFirst { it.id == pc } else -1
+            if (ci < 0) ci = cats.indexOfFirst { it.id == c?.cat }
+            if (ci < 0) ci = minOf(3, cats.size - 1)
+        }
         catAd.mark = ci
         catAd.notifyDataSetChanged()
         catList.setSelection(ci)
@@ -512,6 +547,7 @@ class PlayerActivity : Activity() {
         cur = idx
         val c = list[cur]
         Store.put(if (fav) "lastFav" else "lastLive", c.id)
+        Store.put("lastMode", if (fav) "fav" else "live")
         stopLoading()
         startLoading()
         h.removeCallbacks(rec)

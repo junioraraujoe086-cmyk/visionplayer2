@@ -14,6 +14,7 @@ class SplashActivity : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         Store.init(this)
+        Session.reset()
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
         root.gravity = Gravity.CENTER
@@ -47,8 +48,20 @@ class SplashActivity : Activity() {
     }
 
     private fun next() {
-        val to = if (Store.server.isNotEmpty()) HomeActivity::class.java else LoginActivity::class.java
-        startActivity(Intent(this, to))
+        if (Store.server.isEmpty()) {
+            startActivity(Intent(this, LoginActivity::class.java))
+            finish()
+            return
+        }
+        val home = Intent(this, HomeActivity::class.java)
+        val mode = Store.str("lastMode")
+        if (!Store.homeOn && (mode == "live" || mode == "fav")) {
+            // Página Inicial desligada: abre direto no último canal (a Página Inicial fica por baixo, para o "voltar")
+            val play = Intent(this, PlayerActivity::class.java).putExtra("mode", mode)
+            startActivities(arrayOf(home, play))
+        } else {
+            startActivity(home)
+        }
         finish()
     }
 

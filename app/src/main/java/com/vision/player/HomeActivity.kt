@@ -151,7 +151,7 @@ class HomeActivity : Activity() {
         if (e.keyCode == KeyEvent.KEYCODE_BACK || e.keyCode == KeyEvent.KEYCODE_ESCAPE) {
             if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0 && exitDlg?.isShowing != true) {
                 exitDlg = vpDialog("", "Deseja Sair do Aplicativo ?", true,
-                    Pair<String, () -> Unit>("Sim", { finishAffinity() }),
+                    Pair<String, () -> Unit>("Sim", { Session.reset(); finishAffinity() }),
                     Pair<String, () -> Unit>("Não", { }))
             }
             return true
